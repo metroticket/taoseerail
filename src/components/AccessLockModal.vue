@@ -1,5 +1,3 @@
-<!-- 登入面板組件 -->
-
 <template>
   <Teleport to="body">
     <div v-if="!isAuthorized" class="auth-lock-backdrop">
@@ -8,9 +6,9 @@
         <!-- 頂部標題列 -->
         <div class="lock-header">
           <div class="lock-shield-icon">🔐</div>
-          <h2 class="lock-title">TYM 即時數據</h2>
+          <h2 class="lock-title">TYM 智慧營運系統</h2>
           <p class="lock-subtitle">
-            {{ isRegisterMode ? '同仁首次存取權限申請' : 'TYM 即時數據即時運量· 請驗證存取身分' }}
+            {{ isRegisterMode ? '同仁首次存取權限申請' : '桃園捷運即時數據與中控平台 · 請驗證存取身分' }}
           </p>
         </div>
 
@@ -19,7 +17,7 @@
           <div class="input-wrapper">
             <span class="input-icon">👤</span>
             <input
-              v-model="loginForm.employeeId"
+              v-model.trim="loginForm.employeeId"
               type="text"
               placeholder="請輸入工號"
               class="auth-input"
@@ -58,20 +56,39 @@
           <div class="input-wrapper">
             <span class="input-icon">🆔</span>
             <input
-              v-model="regForm.employeeId"
+              v-model.trim="regForm.employeeId"
               type="text"
-              placeholder="工號 (例如: TY0123)"
+              placeholder="工號 (例如: T01234)"
               class="auth-input"
               required
             />
           </div>
 
+          <!-- 所屬單位下拉選單 -->
           <div class="input-wrapper">
             <span class="input-icon">🏢</span>
+            <select
+              v-model="regForm.departmentSelect"
+              class="auth-input auth-select"
+              required
+            >
+              <option value="" disabled>請選擇所屬單位</option>
+              <option value="中心本部">中心本部</option>
+              <option value="系統軟體課">系統軟體課</option>
+              <option value="票證課">票證課</option>
+              <option value="計核課">計核課</option>
+              <option value="設備組件課">設備組件課</option>
+              <option value="OTHER">其他(自行輸入)</option>
+            </select>
+          </div>
+
+          <!-- 選擇「其他」時展開的手動輸入框 -->
+          <div v-if="regForm.departmentSelect === 'OTHER'" class="input-wrapper slide-down">
+            <span class="input-icon">✏️</span>
             <input
-              v-model="regForm.department"
+              v-model.trim="regForm.customDepartment"
               type="text"
-              placeholder="所屬單位 (例如: 運務處行控中心)"
+              placeholder="請輸入所屬單位名稱"
               class="auth-input"
               required
             />
@@ -80,7 +97,7 @@
           <div class="input-wrapper">
             <span class="input-icon">👤</span>
             <input
-              v-model="regForm.name"
+              v-model.trim="regForm.name"
               type="text"
               placeholder="姓名"
               class="auth-input"
@@ -93,7 +110,7 @@
             <input
               v-model="regForm.password"
               type="password"
-              placeholder="設定密碼"
+              placeholder="設定登入密碼"
               class="auth-input"
               required
             />
@@ -127,7 +144,7 @@ import { ref, reactive, onMounted } from 'vue';
 
 const emit = defineEmits(['authorized']);
 
-// ⭐ 請換成您的 GAS Web App 發布網址
+// GAS Web App 發布網址
 const GAS_AUTH_API_URL = "https://script.google.com/macros/s/AKfycbzyvo8pE59kneyvd6DzO79QhFBhNAn6n9rD6ybQ90zJqAucESClHDfwzgYc8uShqnc/exec";
 const AUTH_STORAGE_KEY = "_TYM_METRO_USER_AUTH";
 const EXPIRE_DURATION_MS = 4 * 60 * 60 * 1000; // 4 小時有效
@@ -145,7 +162,8 @@ const loginForm = reactive({
 
 const regForm = reactive({
   employeeId: '',
-  department: '',
+  departmentSelect: '',
+  customDepartment: '',
   name: '',
   password: ''
 });
@@ -180,6 +198,9 @@ const submitLogin = async () => {
   try {
     const res = await fetch(GAS_AUTH_API_URL, {
       method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
       body: JSON.stringify({
         action: "login",
         employeeId: loginForm.employeeId,
@@ -201,25 +222,39 @@ const submitLogin = async () => {
       messageText.value = result.message || '登入失敗';
     }
   } catch (err) {
+    console.error('Login Error:', err);
     messageText.value = '無法連線至驗證伺服器，請檢查網路';
   } finally {
     isLoading.value = false;
   }
 };
 
-// 提交申請
+// 提交首次權限申請
 const submitRegister = async () => {
   messageText.value = '';
   isSuccess.value = false;
+
+  const finalDepartment = regForm.departmentSelect === 'OTHER'
+    ? regForm.customDepartment
+    : regForm.departmentSelect;
+
+  if (!finalDepartment) {
+    messageText.value = '請選擇或輸入所屬單位';
+    return;
+  }
+
   isLoading.value = true;
 
   try {
     const res = await fetch(GAS_AUTH_API_URL, {
       method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
       body: JSON.stringify({
         action: "register",
         employeeId: regForm.employeeId,
-        department: regForm.department,
+        department: finalDepartment,
         name: regForm.name,
         password: regForm.password
       })
@@ -229,17 +264,17 @@ const submitRegister = async () => {
 
     if (result.status === 'success') {
       isSuccess.value = true;
-      messageText.value = result.message;
-      // 申請成功後自動切回登入頁
+      messageText.value = result.message || '申請已送出並寄發審核信通知管理員，開通後即可登入！';
       setTimeout(() => {
         loginForm.employeeId = regForm.employeeId;
         loginForm.password = '';
         switchToLogin();
-      }, 2500);
+      }, 2800);
     } else {
       messageText.value = result.message || '申請失敗';
     }
   } catch (err) {
+    console.error('Register Error:', err);
     messageText.value = '連線異常，請稍候再試';
   } finally {
     isLoading.value = false;
@@ -249,11 +284,13 @@ const submitRegister = async () => {
 const switchToRegister = () => {
   isRegisterMode.value = true;
   messageText.value = '';
+  isSuccess.value = false;
 };
 
 const switchToLogin = () => {
   isRegisterMode.value = false;
   messageText.value = '';
+  isSuccess.value = false;
 };
 
 onMounted(() => {
@@ -336,6 +373,7 @@ onMounted(() => {
   left: 12px;
   font-size: 14px;
   pointer-events: none;
+  z-index: 2;
 }
 
 .auth-input {
@@ -356,12 +394,38 @@ onMounted(() => {
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
 }
 
+/* 下拉選單專用微調 */
+.auth-select {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+
+.auth-select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+.slide-down {
+  animation: slideDown 0.2s ease-out;
+}
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .feedback-banner {
   font-size: 12px;
   padding: 8px 10px;
   border-radius: 6px;
   text-align: center;
   font-weight: 500;
+  line-height: 1.4;
 }
 
 .banner-error {

@@ -376,8 +376,7 @@ const stationNamesMap = {
 const currentTab = ref('overview');
 
 const INITIAL_PRESETS = [
-  { name: 'A19棒球演唱會', stations: ['A19', 'A18'] },
-  { name: '設計展活動', stations: ['A17', 'A18', 'A19', 'A20', 'A21'] }
+  { name: 'A19棒球演唱會', stations: ['A19', 'A18'] }
 ];
 
 const PRESETS_STORAGE_KEY = '_tym_custom_event_presets';

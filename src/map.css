@@ -1,10 +1,11 @@
 /* ==================== 1. 全局容器與 MapLibre 畫布 ==================== */
+/* ✅ 修改後：外層允許正常捲動（大廳、工單、日誌可用），僅地圖容器維持全螢幕鎖定 */
 html, body, #app {
   margin: 0;
   padding: 0;
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
+  width: 100%;
+  min-height: 100vh;
+  background-color: #070d19;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
