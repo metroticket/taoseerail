@@ -73,11 +73,17 @@
               required
             >
               <option value="" disabled>請選擇所屬單位</option>
-              <option value="中心本部">中心本部</option>
+              <option value="票務中心">票務中心-中心本部</option>
+              <option value="系統軟體課系統股">系統軟體課系統股</option>
+              <option value="系統軟體課軟體股">系統軟體課軟體股</option>
               <option value="系統軟體課">系統軟體課</option>
-              <option value="票證課">票證課</option>
-              <option value="計核課">計核課</option>
+              <option value="系統軟體課綠線系統股">系統軟體課綠線系統股</option>
+              <option value="設備組件課北段維修股">設備組件課北段維修股</option>
+              <option value="設備組件課南段維修股">設備組件課南段維修股</option>
+              <option value="設備組件課綠線1股">設備組件課綠線1股</option>
               <option value="設備組件課">設備組件課</option>
+              <option value="計核課">計核課</option>
+              <option value="票證課">票證課</option>
               <option value="OTHER">其他(自行輸入)</option>
             </select>
           </div>
@@ -92,6 +98,20 @@
               class="auth-input"
               required
             />
+          </div>
+
+          <!-- ⭐ 新增：申請權限角色下拉選單 -->
+          <div class="input-wrapper">
+            <span class="input-icon">🛡️</span>
+            <select
+              v-model="regForm.role"
+              class="auth-input auth-select"
+              required
+            >
+              <option value="USER">一般同仁</option>
+              <option value="SECTION">課長</option>
+              <option value="ADMIN">主管</option>
+            </select>
           </div>
 
           <div class="input-wrapper">
@@ -164,9 +184,19 @@ const regForm = reactive({
   employeeId: '',
   departmentSelect: '',
   customDepartment: '',
+  role: 'USER', // 預設一般同仁
   name: '',
   password: ''
 });
+
+// 確保 user 物件一定包含標準大寫 role 欄位
+const normalizeUser = (user) => {
+  if (!user) return { role: 'USER' };
+  return {
+    ...user,
+    role: String(user.role || 'USER').trim().toUpperCase()
+  };
+};
 
 // 檢查本地 4 小時有效暫存
 const checkExistingAuth = () => {
@@ -175,8 +205,9 @@ const checkExistingAuth = () => {
     if (raw) {
       const authData = JSON.parse(raw);
       if (Date.now() < authData.expiry) {
+        const userWithRole = normalizeUser(authData.user);
         isAuthorized.value = true;
-        emit('authorized', authData.user);
+        emit('authorized', userWithRole);
         return true;
       } else {
         localStorage.removeItem(AUTH_STORAGE_KEY);
@@ -211,13 +242,14 @@ const submitLogin = async () => {
     const result = await res.json();
 
     if (result.status === 'success') {
+      const userWithRole = normalizeUser(result.user);
       const authRecord = {
         expiry: Date.now() + EXPIRE_DURATION_MS,
-        user: result.user
+        user: userWithRole
       };
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authRecord));
       isAuthorized.value = true;
-      emit('authorized', result.user);
+      emit('authorized', userWithRole);
     } else {
       messageText.value = result.message || '登入失敗';
     }
@@ -255,6 +287,7 @@ const submitRegister = async () => {
         action: "register",
         employeeId: regForm.employeeId,
         department: finalDepartment,
+        role: regForm.role, // 將申請權限一併傳給 GAS
         name: regForm.name,
         password: regForm.password
       })

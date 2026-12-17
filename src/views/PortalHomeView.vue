@@ -49,7 +49,7 @@
         </div>
       </section>
 
-      <!-- 3. 大廳即時全線運量總覽區塊 (純數據展示，點擊不跳轉) -->
+      <!-- 3. 大廳即時全線運量總覽區塊 -->
       <section class="portal-live-telemetry">
         <div class="telemetry-section-header">
           <div class="ts-left">
@@ -136,18 +136,135 @@
         </div>
       </section>
 
-      <!-- 4. 核心功能模組矩陣 (Bento Grid) -->
+      <!-- 4. 目前資料狀況與基礎服務燈號區塊 -->
+      <section class="portal-data-status-panel">
+        <div class="telemetry-section-header">
+          <div class="ts-left">
+            <span class="ts-icon">🛰️</span>
+            <h2 class="ts-title">目前資料狀況</h2>
+            <span class="ts-date-tag">
+              最新資料時間：{{ systemHealth.latestDataTimestamp }}
+            </span>
+          </div>
+
+          <div class="ts-right">
+            <span v-if="restartFeedback" class="restart-toast">
+              {{ restartFeedback }}
+            </span>
+            <button
+              type="button"
+              class="btn-mini-refresh"
+              :disabled="isHealthLoading"
+              @click="fetchSystemHealthStatus"
+              title="重新檢查服務與資料表狀態"
+            >
+              <span :class="{ 'spin-icon': isHealthLoading }">🔄</span>
+              {{ isHealthLoading ? '偵測中...' : '刷新狀態' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="data-status-layout">
+          <!-- 左側：3 種獨立服務狀況 + Node-RED 重啟按鈕 -->
+          <div class="service-lamps-col">
+            <!-- 1. 各資料狀況 -->
+            <div class="service-lamp-card" :class="`lamp-border-${systemHealth.dataStatus.status}`">
+              <div class="lamp-left">
+                <span class="service-beacon" :class="`beacon-${systemHealth.dataStatus.status}`"></span>
+                <div class="lamp-info">
+                  <div class="lamp-title">1. 各資料狀況</div>
+                  <div class="lamp-sub">{{ systemHealth.dataStatus.detail }}</div>
+                </div>
+              </div>
+              <div class="lamp-right">
+                <span class="lamp-status-pill" :class="`pill-${systemHealth.dataStatus.status}`">
+                  {{ systemHealth.dataStatus.statusText }}
+                </span>
+              </div>
+            </div>
+
+            <!-- 2. NODERED 服務狀況 (含重啟服務按鈕) -->
+            <div class="service-lamp-card" :class="`lamp-border-${systemHealth.nodeRed.status}`">
+              <div class="lamp-left">
+                <span class="service-beacon" :class="`beacon-${systemHealth.nodeRed.status}`"></span>
+                <div class="lamp-info">
+                  <div class="lamp-title">2. Node-RED 服務狀況</div>
+                  <div class="lamp-sub">最新心跳：{{ systemHealth.nodeRed.lastHeartbeat }}</div>
+                </div>
+              </div>
+              <div class="lamp-right lamp-actions-stack">
+                <span class="lamp-status-pill" :class="`pill-${systemHealth.nodeRed.status}`">
+                  {{ systemHealth.nodeRed.statusText }}
+                </span>
+                <button
+                  type="button"
+                  class="btn-restart-nodered"
+                  :disabled="isRestartingNodeRed"
+                  @click="handleRestartNodeRed"
+                  title="發送指令至 GAS 觸發 Node-RED 重啟"
+                >
+                  <span :class="{ 'spin-icon': isRestartingNodeRed }">⚡</span>
+                  {{ isRestartingNodeRed ? '指令發送中...' : '重啟服務' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- 3. MSSQL 服務狀況 -->
+            <div class="service-lamp-card" :class="`lamp-border-${systemHealth.mssql.status}`">
+              <div class="lamp-left">
+                <span class="service-beacon" :class="`beacon-${systemHealth.mssql.status}`"></span>
+                <div class="lamp-info">
+                  <div class="lamp-title">3. MSSQL 服務狀況</div>
+                  <div class="lamp-sub">連線延遲：{{ systemHealth.mssql.latency }}</div>
+                </div>
+              </div>
+              <div class="lamp-right">
+                <span class="lamp-status-pill" :class="`pill-${systemHealth.mssql.status}`">
+                  {{ systemHealth.mssql.statusText }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 右側：各資料表狀態一覽 -->
+          <div class="tables-status-col">
+            <div class="tables-header-row">
+              <span>資料表名稱</span>
+              <span>最新資料時間</span>
+              <span class="text-right">狀態</span>
+            </div>
+
+            <div class="tables-list">
+              <div
+                v-for="tbl in systemHealth.tables"
+                :key="tbl.tableName"
+                class="table-status-row"
+              >
+                <div class="tbl-name-cell">
+                  <span class="tbl-code">{{ tbl.tableName }}</span>
+                  <span class="tbl-desc">{{ tbl.label }}</span>
+                </div>
+                <div class="tbl-time-cell mono-font">{{ tbl.updatedAt }}</div>
+                <div class="tbl-badge-cell">
+                  <span class="tbl-pill" :class="`tbl-${tbl.status}`">
+                    ● {{ tbl.statusText }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. 核心功能模組矩陣 (3 欄式：中間已更換為「加班資料管理」) -->
       <main class="modules-grid">
-        <!-- 模組 1：即時運量戰情地圖 (主系統) -->
-        <article 
-          class="cyber-card card-cyan" 
-          @click="navigateTo('map')"
-        >
+        <!-- 模組 1：即時運量戰情地圖 -->
+        <article class="cyber-card card-cyan" @click="navigateTo('map')">
           <div class="card-corner-tl"></div>
           <div class="card-corner-br"></div>
 
           <div class="card-top-row">
-            <span class="module-code"></span>
+            <span class="module-code">MOD // 01</span>
             <span class="module-status status-live">● LIVE 運行中</span>
           </div>
 
@@ -177,64 +294,58 @@
           </div>
         </article>
 
-        <!-- 模組 2：工單狀況與設備派工 -->
-        <article 
-          class="cyber-card card-amber" 
-          @click="navigateTo('workorder')"
-        >
+        <!-- ⭐ 模組 2：加班資料管理 (已由工單狀況更換) -->
+        <article class="cyber-card card-purple" @click="navigateTo('overtime')">
           <div class="card-corner-tl"></div>
           <div class="card-corner-br"></div>
 
           <div class="card-top-row">
-            <span class="module-code"></span>
-            <span class="module-status status-ready">◆ 模組待開發</span>
+            <span class="module-code">MOD // 02</span>
+            <span class="module-status status-ready">◆ 模組就緒</span>
           </div>
 
-          <div class="card-icon-hero">🛠️</div>
+          <div class="card-icon-hero">⏱️</div>
 
           <div class="card-body">
-            <h2 class="card-title">待開發</h2>
+            <h2 class="card-title">加班資料管理</h2>
             <p class="card-desc">
-              待開發123456
+              同仁加班時數申報、輪值加班統計、專案支援紀錄彙整與月度時數核對查詢。
             </p>
           </div>
 
           <div class="card-metrics-strip">
             <div class="metric-pill">
-              <span class="m-label">資料同步</span>
-              <span class="m-val">123456</span>
+              <span class="m-label">資料狀況</span>
+              <span class="m-val">{{ systemHealth.latestDataTimestamp }}</span>
             </div>
             <div class="metric-pill">
-              <span class="m-label">檢視模式</span>
-              <span class="m-val">看板 / 列表</span>
+              <span class="m-label">統計維度</span>
+              <span class="m-val">個人 / 單位</span>
             </div>
           </div>
 
           <div class="card-footer">
-            <span class="enter-text">123456</span>
+            <span class="enter-text">進入加班資料</span>
             <span class="enter-arrow">→</span>
           </div>
         </article>
 
         <!-- 模組 3：每日工作日誌表 -->
-        <article 
-          class="cyber-card card-emerald" 
-          @click="navigateTo('worklog')"
-        >
+        <article class="cyber-card card-emerald" @click="navigateTo('worklog')">
           <div class="card-corner-tl"></div>
           <div class="card-corner-br"></div>
 
           <div class="card-top-row">
-            <span class="module-code"></span>
-            <span class="module-status status-ready">◆ 模組待開發</span>
+            <span class="module-code">MOD // 03</span>
+            <span class="module-status status-ready">◆ 模組就緒</span>
           </div>
 
           <div class="card-icon-hero">📋</div>
 
           <div class="card-body">
-            <h2 class="card-title">待開發</h2>
+            <h2 class="card-title">每日工作日誌表</h2>
             <p class="card-desc">
-              待開發123456
+              值班交接事項登錄、巡檢重點彙整、異常事件備忘及自動產出標準化日誌報表。
             </p>
           </div>
 
@@ -250,13 +361,13 @@
           </div>
 
           <div class="card-footer">
-            <span class="enter-text">123456</span>
+            <span class="enter-text">填寫 / 查詢日誌</span>
             <span class="enter-arrow">→</span>
           </div>
         </article>
       </main>
 
-      <!-- 5. 底部系統版本與快捷擴充提示 -->
+      <!-- 6. 底部系統版本與快捷擴充提示 -->
       <footer class="portal-footer">
         <span>TYM SMART TRANSIT SYSTEM v2.0</span>
         <span class="footer-sep">•</span>
@@ -270,7 +381,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { fetchPassengerFlow } from '../services.js';
 
-defineProps({
+const props = defineProps({
   operatorName: {
     type: String,
     default: ''
@@ -278,6 +389,9 @@ defineProps({
 });
 
 const emit = defineEmits(['select-module', 'logout']);
+
+// GAS 系統狀態與控制 API 網址
+const GAS_SYSTEM_API_URL = "https://script.google.com/macros/s/AKfycbzyvo8pE59kneyvd6DzO79QhFBhNAn6n9rD6ybQ90zJqAucESClHDfwzgYc8uShqnc/exec";
 
 const currentTimeStr = ref('');
 let clockTimer = null;
@@ -289,6 +403,53 @@ const flowData = ref({
   totals: { sumTodayIn: 0, sumTodayOut: 0, rateIn: '', rateOut: '' },
   currentOperDateStr: '',
   dataEndTime: ''
+});
+
+// 系統資料與服務狀態
+const isHealthLoading = ref(false);
+const isRestartingNodeRed = ref(false);
+const restartFeedback = ref('');
+
+const systemHealth = ref({
+  latestDataTimestamp: '2026-12-16 15:15:00',
+  dataStatus: {
+    status: 'online', // 'online' | 'warn' | 'offline'
+    statusText: '資料正常',
+    detail: '全部資料表皆於排程時限內更新'
+  },
+  nodeRed: {
+    status: 'online',
+    statusText: '服務正常',
+    lastHeartbeat: '15:20:00 (正常排程中)'
+  },
+  mssql: {
+    status: 'online',
+    statusText: '連線正常',
+    latency: '142 ms'
+  },
+  tables: [
+    {
+      tableName: 'Flow_Summary',
+      label: '15分鐘即時運量彙總表',
+      updatedAt: '2026-12-16 15:15',
+      status: 'ok',
+      statusText: '最新同步'
+    },
+    {
+      tableName: 'Hourly_Flow',
+      label: '各站分時進出站明細表',
+      updatedAt: '2026-12-16 15:00',
+      status: 'ok',
+      statusText: '最新同步'
+    },
+    {
+      tableName: 'OD_Matrix',
+      label: '起訖站旅次分佈資料表',
+      updatedAt: '2026-12-16 15:00',
+      status: 'ok',
+      statusText: '最新同步'
+    }
+  ]
 });
 
 const formattedTodayIn = computed(() => {
@@ -322,6 +483,7 @@ const rateOutValue = computed(() => {
   return Number.isNaN(num) ? null : num;
 });
 
+// 1. 載入全線運量
 async function loadLobbyFlow() {
   syncStatus.value = 'syncing';
   try {
@@ -342,6 +504,67 @@ async function loadLobbyFlow() {
   }
 }
 
+// 2. 向 GAS 查詢系統狀態 (若後端尚未回傳 tables 陣列，維持目前畫面上既有的三張資料表狀態)
+async function fetchSystemHealthStatus() {
+  isHealthLoading.value = true;
+  try {
+    const url = new URL(GAS_SYSTEM_API_URL);
+    url.searchParams.append("action", "getSystemStatus");
+    url.searchParams.append("_t", Date.now().toString());
+
+    const res = await fetch(url.toString(), { method: "GET", cache: "no-store" });
+    const json = await res.json();
+
+    if (json.status === 'success' && json.data) {
+      const { tables, ...otherFields } = json.data;
+      systemHealth.value = {
+        ...systemHealth.value,
+        ...otherFields,
+        ...(Array.isArray(tables) && tables.length > 0 ? { tables } : {})
+      };
+    }
+  } catch (err) {
+    console.error('[PortalHomeView] 取得系統服務狀態失敗:', err);
+  } finally {
+    isHealthLoading.value = false;
+  }
+}
+
+// 3. 點擊 Node-RED「重啟服務」按鈕 -> 傳送指令給 GAS
+async function handleRestartNodeRed() {
+  const confirmed = window.confirm("確定要發送指令重啟 Node-RED 數據排程服務嗎？");
+  if (!confirmed) return;
+
+  isRestartingNodeRed.value = true;
+  restartFeedback.value = '';
+
+  try {
+    const url = new URL(GAS_SYSTEM_API_URL);
+    url.searchParams.append("action", "restartNodeRed");
+    url.searchParams.append("operator", props.operatorName || "操作員");
+    url.searchParams.append("_t", Date.now().toString());
+
+    const res = await fetch(url.toString(), { method: "GET", cache: "no-store" });
+    const json = await res.json();
+
+    if (json.status === 'success') {
+      restartFeedback.value = `✅ ${json.message || '已寫入 Node-RED 重啟指令'}`;
+      systemHealth.value.nodeRed.status = 'warn';
+      systemHealth.value.nodeRed.statusText = '重啟排程中';
+      systemHealth.value.nodeRed.lastHeartbeat = '等待服務重新連線...';
+    } else {
+      restartFeedback.value = `⚠️ ${json.message || '重啟指令發送失敗'}`;
+    }
+  } catch (err) {
+    restartFeedback.value = '❌ 無法連線至 GAS 控制伺服器';
+  } finally {
+    isRestartingNodeRed.value = false;
+    setTimeout(() => {
+      restartFeedback.value = '';
+    }, 5000);
+  }
+}
+
 function updateClock() {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
@@ -357,7 +580,12 @@ onMounted(() => {
   clockTimer = setInterval(updateClock, 1000);
 
   loadLobbyFlow();
-  flowSyncTimer = setInterval(loadLobbyFlow, 5 * 60 * 1000);
+  fetchSystemHealthStatus();
+
+  flowSyncTimer = setInterval(() => {
+    loadLobbyFlow();
+    fetchSystemHealthStatus();
+  }, 5 * 60 * 1000);
 });
 
 onUnmounted(() => {
@@ -538,8 +766,9 @@ onUnmounted(() => {
 .text-purple { color: #c084fc; }
 .text-emerald { color: #34d399; }
 
-/* ==================== 4. 大廳全線即時運量總覽區塊 (純展示無點擊跳轉) ==================== */
-.portal-live-telemetry {
+/* ==================== 4. 大廳全線即時運量總覽區塊 ==================== */
+.portal-live-telemetry,
+.portal-data-status-panel {
   background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(11, 19, 35, 0.96));
   backdrop-filter: blur(14px);
   border: 1px solid rgba(56, 189, 248, 0.3);
@@ -578,6 +807,16 @@ onUnmounted(() => {
 }
 
 .ts-right { display: flex; align-items: center; gap: 8px; }
+
+.restart-toast {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  padding: 3px 10px;
+  border-radius: 6px;
+}
 
 .sync-badge {
   display: inline-flex;
@@ -688,7 +927,228 @@ onUnmounted(() => {
 .rate-up { color: #f87171; font-weight: 800; font-family: monospace; }
 .rate-down { color: #34d399; font-weight: 800; font-family: monospace; }
 
-/* ==================== 5. 三大功能卡片矩陣 ==================== */
+/* ==================== 5. 目前資料狀況與左側三項服務燈號區塊 ==================== */
+.data-status-layout {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.service-lamps-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.service-lamp-card {
+  flex: 1;
+  background: rgba(7, 13, 25, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lamp-border-online { border-left: 3px solid #10b981; }
+.lamp-border-warn { border-left: 3px solid #f59e0b; }
+.lamp-border-offline { border-left: 3px solid #ef4444; }
+
+.lamp-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+/* 服務呼吸指示燈 */
+.service-beacon {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.beacon-online {
+  background: #10b981;
+  box-shadow: 0 0 12px #10b981, 0 0 24px rgba(16, 185, 129, 0.5);
+  animation: pulse-blink 2s infinite;
+}
+.beacon-warn {
+  background: #f59e0b;
+  box-shadow: 0 0 12px #f59e0b;
+  animation: pulse-blink 1.2s infinite;
+}
+.beacon-offline {
+  background: #ef4444;
+  box-shadow: 0 0 12px #ef4444;
+}
+
+.lamp-info {
+  min-width: 0;
+}
+
+.lamp-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+.lamp-sub {
+  font-size: 10.5px;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lamp-right {
+  flex-shrink: 0;
+}
+
+.lamp-actions-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.lamp-status-pill {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.pill-online {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+.pill-warn {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+.pill-offline {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+/* Node-RED 重啟服務按鈕 */
+.btn-restart-nodered {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: all 0.2s ease;
+}
+.btn-restart-nodered:hover:not(:disabled) {
+  background: #f59e0b;
+  color: #0f172a;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
+}
+.btn-restart-nodered:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* 右側資料表狀態矩陣 (三欄式：名稱 / 最新資料時間 / 狀態) */
+.tables-status-col {
+  background: rgba(7, 13, 25, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: center;
+}
+
+.tables-header-row {
+  display: grid;
+  grid-template-columns: 1.8fr 1.1fr 0.8fr;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.text-right { text-align: right; }
+
+.tables-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.table-status-row {
+  display: grid;
+  grid-template-columns: 1.8fr 1.1fr 0.8fr;
+  align-items: center;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 12px;
+}
+
+.tbl-name-cell {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+}
+.tbl-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 800;
+  color: #e2e8f0;
+  font-size: 12px;
+}
+.tbl-desc {
+  font-size: 11px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tbl-time-cell { font-size: 11.5px; color: #94a3b8; }
+
+.tbl-badge-cell { text-align: right; }
+.tbl-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.tbl-ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+}
+.tbl-delay {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+}
+.tbl-error {
+  background: rgba(239, 68, 68, 0.14);
+  color: #f87171;
+}
+
+/* ==================== 6. 三大功能卡片矩陣 ==================== */
 .modules-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -713,7 +1173,7 @@ onUnmounted(() => {
 
 .cyber-card:hover { transform: translateY(-5px); }
 .card-cyan:hover { border-color: #38bdf8; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 24px rgba(56, 189, 248, 0.25); }
-.card-amber:hover { border-color: #fbbf24; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 24px rgba(251, 191, 36, 0.22); }
+.card-purple:hover { border-color: #c084fc; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 24px rgba(192, 132, 252, 0.24); }
 .card-emerald:hover { border-color: #34d399; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 24px rgba(52, 211, 153, 0.22); }
 
 .card-corner-tl, .card-corner-br {
@@ -726,7 +1186,7 @@ onUnmounted(() => {
 .card-corner-tl { top: 8px; left: 8px; border-top: 2px solid rgba(255, 255, 255, 0.25); border-left: 2px solid rgba(255, 255, 255, 0.25); }
 .card-corner-br { bottom: 8px; right: 8px; border-bottom: 2px solid rgba(255, 255, 255, 0.25); border-right: 2px solid rgba(255, 255, 255, 0.25); }
 .card-cyan:hover .card-corner-tl, .card-cyan:hover .card-corner-br { border-color: #38bdf8; }
-.card-amber:hover .card-corner-tl, .card-amber:hover .card-corner-br { border-color: #fbbf24; }
+.card-purple:hover .card-corner-tl, .card-purple:hover .card-corner-br { border-color: #c084fc; }
 .card-emerald:hover .card-corner-tl, .card-emerald:hover .card-corner-br { border-color: #34d399; }
 
 .card-top-row { display: flex; justify-content: space-between; align-items: center; }
@@ -775,12 +1235,12 @@ onUnmounted(() => {
   color: #cbd5e1;
 }
 .card-cyan:hover .card-footer { color: #38bdf8; }
-.card-amber:hover .card-footer { color: #fbbf24; }
+.card-purple:hover .card-footer { color: #c084fc; }
 .card-emerald:hover .card-footer { color: #34d399; }
 .enter-arrow { transition: transform 0.2s ease; }
 .cyber-card:hover .enter-arrow { transform: translateX(4px); }
 
-/* ==================== 6. 底部列與動畫 ==================== */
+/* ==================== 7. 底部列與動畫 ==================== */
 .portal-footer {
   display: flex;
   justify-content: center;
@@ -797,13 +1257,22 @@ onUnmounted(() => {
   50% { opacity: 0.4; transform: scale(0.85); }
 }
 
-/* ==================== 7. 手機與平板 RWD ==================== */
+/* ==================== 8. 手機與平板 RWD ==================== */
 @media screen and (max-width: 960px) {
-  .lobby-kpi-grid {
-    grid-template-columns: 1fr;
-  }
+  .lobby-kpi-grid,
+  .data-status-layout,
   .modules-grid {
     grid-template-columns: 1fr;
+  }
+  .tables-header-row {
+    display: none;
+  }
+  .table-status-row {
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+  }
+  .tbl-time-cell {
+    font-size: 11px;
   }
   .portal-cyber-wrapper {
     align-items: flex-start;

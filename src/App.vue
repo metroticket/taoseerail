@@ -23,7 +23,14 @@
         @back-to-portal="switchModule('portal')"
       />
 
-      <!-- 模組 02：工單狀況與派工看板 (預留) -->
+      <!-- 模組 02：加班管理儀表板 -->
+      <OvertimeView
+        v-else-if="activeModule === 'overtime'"
+        :operator="currentUser"
+        @back-to-portal="switchModule('portal')"
+      />
+
+      <!-- 模組 02 (舊預留)：工單狀況與派工看板 -->
       <div v-else-if="activeModule === 'workorder'" class="module-placeholder-page">
         <header class="module-sub-topbar">
           <button type="button" class="btn-back-portal" @click="switchModule('portal')">
@@ -71,6 +78,7 @@ import { ref, computed } from 'vue';
 import AccessLockModal from './components/AccessLockModal.vue';
 import PortalHomeView from './views/PortalHomeView.vue';
 import MetroFlowMapView from './views/MetroFlowMapView.vue';
+import OvertimeView from './views/OvertimeView.vue';
 
 const isSystemAuthorized = ref(false);
 const currentUser = ref(null);
