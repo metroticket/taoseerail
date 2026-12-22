@@ -18,7 +18,6 @@
           </button>
           <div class="title-group">
             <h1 class="page-title">⏱️ 加班管理儀表板</h1>
-            <p class="page-subtitle">OVERTIME ANALYTICS &amp; ROLE-BASED ACCESS</p>
           </div>
         </div>
 
