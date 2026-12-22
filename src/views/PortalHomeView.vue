@@ -70,7 +70,7 @@
               type="button"
               class="btn-mini-refresh"
               :disabled="syncStatus === 'syncing'"
-              @click="loadLobbyFlow"
+              @click="refreshAllLobbyTelemetry(true)"
               title="立即更新全線運量"
             >
               <span :class="{ 'spin-icon': syncStatus === 'syncing' }">🔄</span>
@@ -143,7 +143,7 @@
             <span class="ts-icon">🛰️</span>
             <h2 class="ts-title">目前資料狀況</h2>
             <span class="ts-date-tag">
-              最新資料時間：{{ systemHealth.latestDataTimestamp }}
+              最新資料時間：{{ latestTableTimestamp }}
             </span>
           </div>
 
@@ -155,7 +155,7 @@
               type="button"
               class="btn-mini-refresh"
               :disabled="isHealthLoading"
-              @click="fetchSystemHealthStatus"
+              @click="fetchSystemHealthStatus(true)"
               title="重新檢查服務與資料表狀態"
             >
               <span :class="{ 'spin-icon': isHealthLoading }">🔄</span>
@@ -256,7 +256,7 @@
         </div>
       </section>
 
-      <!-- 5. 核心功能模組矩陣 (3 欄式：中間已更換為「加班資料管理」) -->
+      <!-- 5. 核心功能模組矩陣 -->
       <main class="modules-grid">
         <!-- 模組 1：即時運量戰情地圖 -->
         <article class="cyber-card card-cyan" @click="navigateTo('map')">
@@ -294,7 +294,7 @@
           </div>
         </article>
 
-        <!-- ⭐ 模組 2：加班資料管理 (已由工單狀況更換) -->
+        <!-- 模組 2：加班資料管理 -->
         <article class="cyber-card card-purple" @click="navigateTo('overtime')">
           <div class="card-corner-tl"></div>
           <div class="card-corner-br"></div>
@@ -316,7 +316,7 @@
           <div class="card-metrics-strip">
             <div class="metric-pill">
               <span class="m-label">資料狀況</span>
-              <span class="m-val">{{ systemHealth.latestDataTimestamp }}</span>
+              <span class="m-val">{{ overtimeLatestDate }}</span>
             </div>
             <div class="metric-pill">
               <span class="m-label">統計維度</span>
@@ -380,6 +380,9 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { fetchPassengerFlow } from '../services.js';
+import { fetchHourlyFlowData } from '../services/hourlyService.js';
+import { fetchPeopleWhereData } from '../services/odService.js';
+import { fetchOvertimeDashboard } from '../services/overtimeService.js';
 
 const props = defineProps({
   operatorName: {
@@ -390,7 +393,6 @@ const props = defineProps({
 
 const emit = defineEmits(['select-module', 'logout']);
 
-// GAS 系統狀態與控制 API 網址
 const GAS_SYSTEM_API_URL = "https://script.google.com/macros/s/AKfycbzyvo8pE59kneyvd6DzO79QhFBhNAn6n9rD6ybQ90zJqAucESClHDfwzgYc8uShqnc/exec";
 
 const currentTimeStr = ref('');
@@ -405,51 +407,145 @@ const flowData = ref({
   dataEndTime: ''
 });
 
+// 加班資料最新日期 (YYYY-MM-DD)
+const overtimeLatestDate = ref('--');
+
 // 系統資料與服務狀態
 const isHealthLoading = ref(false);
 const isRestartingNodeRed = ref(false);
 const restartFeedback = ref('');
 
 const systemHealth = ref({
-  latestDataTimestamp: '2026-12-16 15:15:00',
+  latestDataTimestamp: '--',
   dataStatus: {
-    status: 'online', // 'online' | 'warn' | 'offline'
+    status: 'online',
     statusText: '資料正常',
     detail: '全部資料表皆於排程時限內更新'
   },
   nodeRed: {
     status: 'online',
     statusText: '服務正常',
-    lastHeartbeat: '15:20:00 (正常排程中)'
+    lastHeartbeat: '--'
   },
   mssql: {
     status: 'online',
     statusText: '連線正常',
-    latency: '142 ms'
+    latency: '--'
   },
   tables: [
     {
       tableName: 'Flow_Summary',
       label: '15分鐘即時運量彙總表',
-      updatedAt: '2026-12-16 15:15',
+      updatedAt: '--',
       status: 'ok',
       statusText: '最新同步'
     },
     {
       tableName: 'Hourly_Flow',
       label: '各站分時進出站明細表',
-      updatedAt: '2026-12-16 15:00',
+      updatedAt: '--',
       status: 'ok',
       statusText: '最新同步'
     },
     {
       tableName: 'OD_Matrix',
       label: '起訖站旅次分佈資料表',
-      updatedAt: '2026-12-16 15:00',
+      updatedAt: '--',
       status: 'ok',
       statusText: '最新同步'
     }
   ]
+});
+
+function formatNowMinute_(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function extractHourLabel_(item) {
+  if (!item || typeof item !== 'object') return '';
+  return String(
+    item.hour ?? item.time ?? item.label ?? item.slot ?? item.period ?? ''
+  ).trim();
+}
+
+function formatDataTableTime_(rawVal, fallbackDate = '') {
+  const s = String(rawVal ?? '').trim();
+  if (!s || s === 'undefined' || s === 'null' || s === '--') return '';
+
+  const fullMatch = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})[T\s]+(\d{1,2}:\d{2})/);
+  if (fullMatch) {
+    const [, y, m, d, hm] = fullMatch;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')} ${hm.padStart(5, '0')}`;
+  }
+
+  const timeMatch = s.match(/^(\d{1,2}:\d{2})/);
+  if (timeMatch) {
+    const hm = timeMatch[1].padStart(5, '0');
+    const datePart = String(fallbackDate || '').trim().replace(/\//g, '-').slice(0, 10);
+    return datePart ? `${datePart} ${hm}` : hm;
+  }
+
+  const dateMatch = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (dateMatch) {
+    const [, y, m, d] = dateMatch;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+
+  return '';
+}
+
+function formatDateOnly_(rawVal, fallbackMonth = '') {
+  const s = String(rawVal ?? '').trim();
+  if (s && s !== 'undefined' && s !== 'null' && s !== '--') {
+    const fullDateMatch = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (fullDateMatch) {
+      const [, y, m, d] = fullDateMatch;
+      return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+    }
+    const shortDateMatch = s.match(/^(\d{1,2})[-/](\d{1,2})$/);
+    if (shortDateMatch && fallbackMonth) {
+      const yearPart = String(fallbackMonth).slice(0, 4);
+      if (/^\d{4}$/.test(yearPart)) {
+        return `${yearPart}-${shortDateMatch[1].padStart(2, '0')}-${shortDateMatch[2].padStart(2, '0')}`;
+      }
+    }
+  }
+
+  const m = String(fallbackMonth ?? '').trim();
+  const monthMatch = m.match(/(\d{4})[-/](\d{1,2})/);
+  if (monthMatch) {
+    return `${monthMatch[1]}-${monthMatch[2].padStart(2, '0')}-01`;
+  }
+  return '';
+}
+
+function setTableTime_(tableName, timeStr, status = 'ok', statusText = '最新同步', fallbackDate = '') {
+  const formatted = formatDataTableTime_(timeStr, fallbackDate);
+  if (!formatted) return;
+  const target = systemHealth.value.tables.find(t => t.tableName === tableName);
+  if (target) {
+    target.updatedAt = formatted;
+    target.status = status;
+    target.statusText = statusText;
+  }
+}
+
+const latestTableTimestamp = computed(() => {
+  const times = systemHealth.value.tables
+    .map(t => String(t.updatedAt || '').trim())
+    .filter(t => t && t !== '--' && !t.includes('undef'));
+
+  if (times.length === 0) {
+    return systemHealth.value.latestDataTimestamp || '--';
+  }
+
+  return times.slice().sort((a, b) => {
+    const ta = Date.parse(a.replace(' ', 'T'));
+    const tb = Date.parse(b.replace(' ', 'T'));
+    if (!Number.isNaN(ta) && !Number.isNaN(tb)) return tb - ta;
+    return b.localeCompare(a);
+  })[0];
 });
 
 const formattedTodayIn = computed(() => {
@@ -483,36 +579,104 @@ const rateOutValue = computed(() => {
   return Number.isNaN(num) ? null : num;
 });
 
-// 1. 載入全線運量
-async function loadLobbyFlow() {
+function applyOvertimeLatestDate_(data) {
+  if (!data) return;
+  const activeMonth = data.selectedMonth || (Array.isArray(data.availableMonths) ? data.availableMonths[0] : '');
+  const newestRecordDate = Array.isArray(data.recentRecords) && data.recentRecords.length > 0
+    ? data.recentRecords[0]?.date
+    : '';
+  const formatted =
+    formatDateOnly_(data.latestDataTimestamp, activeMonth) ||
+    formatDateOnly_(newestRecordDate, activeMonth) ||
+    formatDateOnly_(activeMonth);
+  if (formatted) {
+    overtimeLatestDate.value = formatted;
+  }
+}
+
+async function loadOvertimeLatestDate(forceRefresh = false) {
+  try {
+    const data = await fetchOvertimeDashboard({
+      department: 'ALL',
+      projectType: 'ALL',
+      viewerRole: 'ADMIN',
+      forceRefresh,
+      onCacheHit: (cachedData) => {
+        applyOvertimeLatestDate_(cachedData);
+      }
+    });
+    applyOvertimeLatestDate_(data);
+  } catch (err) {
+    console.warn('[PortalHomeView] 同步加班資料最新日期略過:', err);
+  }
+}
+
+// 1. 載入全線運量 + 分時運量 (Flow_Summary & Hourly_Flow)
+async function loadLobbyFlow(forceRefresh = false) {
   syncStatus.value = 'syncing';
   try {
     const res = await fetchPassengerFlow((cachedSnapshot) => {
       if (cachedSnapshot && cachedSnapshot.totals) {
         flowData.value = cachedSnapshot;
+        const cachedFlowTime =
+          formatDataTableTime_(cachedSnapshot.dataEndTime, cachedSnapshot.currentOperDateStr) ||
+          formatDataTableTime_(cachedSnapshot.fetchedAt);
+        setTableTime_('Flow_Summary', cachedFlowTime);
       }
     });
+
     if (res && res.totals) {
       flowData.value = res;
       syncStatus.value = 'success';
+      const flowTime =
+        formatDataTableTime_(res.dataEndTime, res.currentOperDateStr) ||
+        formatDataTableTime_(res.fetchedAt) ||
+        formatNowMinute_();
+      setTableTime_('Flow_Summary', flowTime);
     } else {
       syncStatus.value = 'error';
+      setTableTime_('Flow_Summary', formatNowMinute_(), 'error', '同步異常');
+    }
+
+    // 同步 Hourly_Flow 時間
+    try {
+      const hourlyData = await fetchHourlyFlowData((cachedHourly) => {
+        const hoursArr = Array.isArray(cachedHourly?.hours) ? cachedHourly.hours : [];
+        const lastHourLabel = extractHourLabel_(hoursArr[hoursArr.length - 1]);
+        const hTime =
+          formatDataTableTime_(cachedHourly?.latestHourlyTime, cachedHourly?.operDate) ||
+          formatDataTableTime_(lastHourLabel, cachedHourly?.operDate) ||
+          formatDataTableTime_(cachedHourly?.fetchedAt);
+        setTableTime_('Hourly_Flow', hTime);
+      }, forceRefresh);
+
+      const hoursArr = Array.isArray(hourlyData?.hours) ? hourlyData.hours : [];
+      const lastHourLabel = extractHourLabel_(hoursArr[hoursArr.length - 1]);
+      const hTime =
+        formatDataTableTime_(hourlyData?.latestHourlyTime, hourlyData?.operDate) ||
+        formatDataTableTime_(lastHourLabel, hourlyData?.operDate) ||
+        formatDataTableTime_(hourlyData?.fetchedAt) ||
+        formatNowMinute_();
+      setTableTime_('Hourly_Flow', hTime);
+    } catch (e) {
+      console.warn('[PortalHomeView] 同步 Hourly_Flow 時間略過:', e);
     }
   } catch (err) {
     console.error('[PortalHomeView] 同步全線運量失敗:', err);
     syncStatus.value = 'error';
+    setTableTime_('Flow_Summary', formatNowMinute_(), 'error', '同步異常');
   }
 }
 
-// 2. 向 GAS 查詢系統狀態 (若後端尚未回傳 tables 陣列，維持目前畫面上既有的三張資料表狀態)
-async function fetchSystemHealthStatus() {
+// 2. 查詢系統狀態 + OD_Matrix 最新時間
+async function fetchSystemHealthStatus(forceOdQuery = false) {
   isHealthLoading.value = true;
   try {
     const url = new URL(GAS_SYSTEM_API_URL);
-    url.searchParams.append("action", "getSystemStatus");
-    url.searchParams.append("_t", Date.now().toString());
+    url.searchParams.append('action', 'getSystemStatus');
+    url.searchParams.append('_t', Date.now().toString());
 
-    const res = await fetch(url.toString(), { method: "GET", cache: "no-store" });
+    const res = await fetch(url.toString(), { method: 'GET', cache: 'no-store' });
     const json = await res.json();
 
     if (json.status === 'success' && json.data) {
@@ -520,8 +684,47 @@ async function fetchSystemHealthStatus() {
       systemHealth.value = {
         ...systemHealth.value,
         ...otherFields,
-        ...(Array.isArray(tables) && tables.length > 0 ? { tables } : {})
+        tables: systemHealth.value.tables.map(existing => {
+          const incoming = Array.isArray(tables)
+            ? tables.find(t => t.tableName === existing.tableName)
+            : null;
+          const cleanedIncomingTime = formatDataTableTime_(incoming?.updatedAt);
+          return {
+            ...existing,
+            status: incoming?.status || existing.status,
+            statusText: incoming?.statusText || existing.statusText,
+            updatedAt: existing.updatedAt !== '--'
+              ? existing.updatedAt
+              : (cleanedIncomingTime || '--')
+          };
+        })
       };
+    }
+
+    // 以最近一小時區間查詢 OD_Matrix 時間
+    const odTable = systemHealth.value.tables.find(t => t.tableName === 'OD_Matrix');
+    if (forceOdQuery || !odTable || odTable.updatedAt === '--') {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const endHour = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:00`;
+      const prev = new Date(now.getTime() - 60 * 60 * 1000);
+      const startHour = `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}-${pad(prev.getDate())} ${pad(prev.getHours())}:00`;
+
+      const odRes = await fetchPeopleWhereData({
+        startTime: startHour,
+        endTime: endHour,
+        station: 'all'
+      });
+      const odTime =
+        formatDataTableTime_(odRes?.latestOdTime) ||
+        formatDataTableTime_(odRes?.fetchedAt) ||
+        formatNowMinute_(now);
+      setTableTime_(
+        'OD_Matrix',
+        odTime,
+        odRes?.status === 'error' ? 'error' : 'ok',
+        odRes?.status === 'error' ? '同步異常' : '最新同步'
+      );
     }
   } catch (err) {
     console.error('[PortalHomeView] 取得系統服務狀態失敗:', err);
@@ -530,9 +733,16 @@ async function fetchSystemHealthStatus() {
   }
 }
 
-// 3. 點擊 Node-RED「重啟服務」按鈕 -> 傳送指令給 GAS
+async function refreshAllLobbyTelemetry(forceRefresh = false) {
+  await Promise.all([
+    loadLobbyFlow(forceRefresh),
+    fetchSystemHealthStatus(forceRefresh),
+    loadOvertimeLatestDate(forceRefresh)
+  ]);
+}
+
 async function handleRestartNodeRed() {
-  const confirmed = window.confirm("確定要發送指令重啟 Node-RED 數據排程服務嗎？");
+  const confirmed = window.confirm('確定要發送指令重啟 Node-RED 數據排程服務嗎？');
   if (!confirmed) return;
 
   isRestartingNodeRed.value = true;
@@ -540,11 +750,11 @@ async function handleRestartNodeRed() {
 
   try {
     const url = new URL(GAS_SYSTEM_API_URL);
-    url.searchParams.append("action", "restartNodeRed");
-    url.searchParams.append("operator", props.operatorName || "操作員");
-    url.searchParams.append("_t", Date.now().toString());
+    url.searchParams.append('action', 'restartNodeRed');
+    url.searchParams.append('operator', props.operatorName || '操作員');
+    url.searchParams.append('_t', Date.now().toString());
 
-    const res = await fetch(url.toString(), { method: "GET", cache: "no-store" });
+    const res = await fetch(url.toString(), { method: 'GET', cache: 'no-store' });
     const json = await res.json();
 
     if (json.status === 'success') {
@@ -579,12 +789,10 @@ onMounted(() => {
   updateClock();
   clockTimer = setInterval(updateClock, 1000);
 
-  loadLobbyFlow();
-  fetchSystemHealthStatus();
+  refreshAllLobbyTelemetry(false);
 
   flowSyncTimer = setInterval(() => {
-    loadLobbyFlow();
-    fetchSystemHealthStatus();
+    refreshAllLobbyTelemetry(true);
   }, 5 * 60 * 1000);
 });
 
@@ -595,7 +803,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* ==================== 1. 科技戰情室底圖與網格 ==================== */
+/* 原樣式維持不變 */
 .portal-cyber-wrapper {
   position: relative;
   min-height: 100vh;
@@ -614,7 +822,7 @@ onUnmounted(() => {
 .cyber-grid-bg {
   position: fixed;
   inset: 0;
-  background-image: 
+  background-image:
     linear-gradient(to right, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
   background-size: 36px 36px;
@@ -645,7 +853,6 @@ onUnmounted(() => {
   gap: 16px;
 }
 
-/* ==================== 2. 頂部遙測列 ==================== */
 .portal-topbar {
   display: flex;
   justify-content: space-between;
@@ -737,7 +944,6 @@ onUnmounted(() => {
 }
 .btn-cyber-logout:hover { background: rgba(239, 68, 68, 0.25); border-color: #f87171; color: #ffffff; }
 
-/* ==================== 3. 戰情狀態快報列 ==================== */
 .status-ticker-bar {
   display: flex;
   align-items: center;
@@ -766,7 +972,6 @@ onUnmounted(() => {
 .text-purple { color: #c084fc; }
 .text-emerald { color: #34d399; }
 
-/* ==================== 4. 大廳全線即時運量總覽區塊 ==================== */
 .portal-live-telemetry,
 .portal-data-status-panel {
   background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(11, 19, 35, 0.96));
@@ -786,13 +991,7 @@ onUnmounted(() => {
   margin-bottom: 14px;
 }
 
-.ts-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
+.ts-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ts-icon { font-size: 18px; }
 .ts-title { margin: 0; font-size: 16px; font-weight: 800; color: #f8fafc; letter-spacing: 0.5px; }
 
@@ -818,37 +1017,12 @@ onUnmounted(() => {
   border-radius: 6px;
 }
 
-.sync-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 8px;
-}
-.badge-success {
-  background: rgba(16, 185, 129, 0.12);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.35);
-}
-.badge-syncing {
-  background: rgba(245, 158, 11, 0.12);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-}
-.badge-error {
-  background: rgba(239, 68, 68, 0.12);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.35);
-}
+.sync-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 8px; }
+.badge-success { background: rgba(16, 185, 129, 0.12); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+.badge-syncing { background: rgba(245, 158, 11, 0.12); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+.badge-error { background: rgba(239, 68, 68, 0.12); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
 
-.sync-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
+.sync-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 .btn-mini-refresh {
   background: rgba(56, 189, 248, 0.14);
@@ -864,23 +1038,13 @@ onUnmounted(() => {
   gap: 4px;
   transition: all 0.2s ease;
 }
-.btn-mini-refresh:hover:not(:disabled) {
-  background: #38bdf8;
-  color: #0f172a;
-}
+.btn-mini-refresh:hover:not(:disabled) { background: #38bdf8; color: #0f172a; }
 .btn-mini-refresh:disabled { opacity: 0.6; cursor: not-allowed; }
 
-.spin-icon {
-  display: inline-block;
-  animation: spin 1s linear infinite;
-}
+.spin-icon { display: inline-block; animation: spin 1s linear infinite; }
 @keyframes spin { 100% { transform: rotate(360deg); } }
 
-.lobby-kpi-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1.1fr;
-  gap: 14px;
-}
+.lobby-kpi-grid { display: grid; grid-template-columns: 1fr 1fr 1.1fr; gap: 14px; }
 
 .lobby-kpi-box {
   background: rgba(7, 13, 25, 0.72);
@@ -891,56 +1055,22 @@ onUnmounted(() => {
   user-select: none;
 }
 
-.kpi-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
+.kpi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .kpi-label { font-size: 13px; font-weight: 700; color: #94a3b8; }
-.kpi-unit-tag {
-  font-size: 9px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: #64748b;
-  letter-spacing: 0.8px;
-}
+.kpi-unit-tag { font-size: 9px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #64748b; letter-spacing: 0.8px; }
 
-.kpi-number {
-  font-size: 32px;
-  font-weight: 900;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  letter-spacing: 0.5px;
-  line-height: 1.15;
-}
+.kpi-number { font-size: 32px; font-weight: 900; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.5px; line-height: 1.15; }
 .text-cyan { color: #38bdf8; text-shadow: 0 0 18px rgba(56, 189, 248, 0.25); }
 .text-purple-bright { color: #c084fc; text-shadow: 0 0 18px rgba(192, 132, 252, 0.25); }
 .text-emerald-bright { color: #34d399; text-shadow: 0 0 18px rgba(52, 211, 153, 0.22); }
 
-.kpi-compare {
-  margin-top: 6px;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
+.kpi-compare { margin-top: 6px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
 .compare-label { color: #64748b; font-weight: 600; }
 .rate-up { color: #f87171; font-weight: 800; font-family: monospace; }
 .rate-down { color: #34d399; font-weight: 800; font-family: monospace; }
 
-/* ==================== 5. 目前資料狀況與左側三項服務燈號區塊 ==================== */
-.data-status-layout {
-  display: grid;
-  grid-template-columns: 360px 1fr;
-  gap: 16px;
-  align-items: stretch;
-}
-
-.service-lamps-col {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  justify-content: space-between;
-}
+.data-status-layout { display: grid; grid-template-columns: 360px 1fr; gap: 16px; align-items: stretch; }
+.service-lamps-col { display: flex; flex-direction: column; gap: 10px; justify-content: space-between; }
 
 .service-lamp-card {
   flex: 1;
@@ -958,89 +1088,23 @@ onUnmounted(() => {
 .lamp-border-warn { border-left: 3px solid #f59e0b; }
 .lamp-border-offline { border-left: 3px solid #ef4444; }
 
-.lamp-left {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-}
+.lamp-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.service-beacon { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+.beacon-online { background: #10b981; box-shadow: 0 0 12px #10b981, 0 0 24px rgba(16, 185, 129, 0.5); animation: pulse-blink 2s infinite; }
+.beacon-warn { background: #f59e0b; box-shadow: 0 0 12px #f59e0b; animation: pulse-blink 1.2s infinite; }
+.beacon-offline { background: #ef4444; box-shadow: 0 0 12px #ef4444; }
 
-/* 服務呼吸指示燈 */
-.service-beacon {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.beacon-online {
-  background: #10b981;
-  box-shadow: 0 0 12px #10b981, 0 0 24px rgba(16, 185, 129, 0.5);
-  animation: pulse-blink 2s infinite;
-}
-.beacon-warn {
-  background: #f59e0b;
-  box-shadow: 0 0 12px #f59e0b;
-  animation: pulse-blink 1.2s infinite;
-}
-.beacon-offline {
-  background: #ef4444;
-  box-shadow: 0 0 12px #ef4444;
-}
+.lamp-info { min-width: 0; }
+.lamp-title { font-size: 13px; font-weight: 800; color: #f8fafc; }
+.lamp-sub { font-size: 10.5px; color: #94a3b8; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lamp-right { flex-shrink: 0; }
+.lamp-actions-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 
-.lamp-info {
-  min-width: 0;
-}
+.lamp-status-pill { font-size: 10.5px; font-weight: 800; padding: 3px 9px; border-radius: 6px; white-space: nowrap; }
+.pill-online { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+.pill-warn { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+.pill-offline { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
 
-.lamp-title {
-  font-size: 13px;
-  font-weight: 800;
-  color: #f8fafc;
-}
-.lamp-sub {
-  font-size: 10.5px;
-  color: #94a3b8;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lamp-right {
-  flex-shrink: 0;
-}
-
-.lamp-actions-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
-}
-
-.lamp-status-pill {
-  font-size: 10.5px;
-  font-weight: 800;
-  padding: 3px 9px;
-  border-radius: 6px;
-  white-space: nowrap;
-}
-.pill-online {
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.4);
-}
-.pill-warn {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.4);
-}
-.pill-offline {
-  background: rgba(239, 68, 68, 0.15);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.4);
-}
-
-/* Node-RED 重啟服務按鈕 */
 .btn-restart-nodered {
   background: rgba(245, 158, 11, 0.15);
   border: 1px solid rgba(245, 158, 11, 0.45);
@@ -1055,17 +1119,9 @@ onUnmounted(() => {
   gap: 3px;
   transition: all 0.2s ease;
 }
-.btn-restart-nodered:hover:not(:disabled) {
-  background: #f59e0b;
-  color: #0f172a;
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
-}
-.btn-restart-nodered:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
+.btn-restart-nodered:hover:not(:disabled) { background: #f59e0b; color: #0f172a; box-shadow: 0 0 12px rgba(245, 158, 11, 0.45); }
+.btn-restart-nodered:disabled { opacity: 0.6; cursor: not-allowed; }
 
-/* 右側資料表狀態矩陣 (三欄式：名稱 / 最新資料時間 / 狀態) */
 .tables-status-col {
   background: rgba(7, 13, 25, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1088,72 +1144,19 @@ onUnmounted(() => {
 }
 
 .text-right { text-align: right; }
-
-.tables-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.table-status-row {
-  display: grid;
-  grid-template-columns: 1.8fr 1.1fr 0.8fr;
-  align-items: center;
-  padding: 9px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.025);
-  font-size: 12px;
-}
-
-.tbl-name-cell {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  overflow: hidden;
-}
-.tbl-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-weight: 800;
-  color: #e2e8f0;
-  font-size: 12px;
-}
-.tbl-desc {
-  font-size: 11px;
-  color: #94a3b8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
+.tables-list { display: flex; flex-direction: column; gap: 8px; }
+.table-status-row { display: grid; grid-template-columns: 1.8fr 1.1fr 0.8fr; align-items: center; padding: 9px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.025); font-size: 12px; }
+.tbl-name-cell { display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
+.tbl-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; color: #e2e8f0; font-size: 12px; }
+.tbl-desc { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tbl-time-cell { font-size: 11.5px; color: #94a3b8; }
-
 .tbl-badge-cell { text-align: right; }
-.tbl-pill {
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-.tbl-ok {
-  background: rgba(16, 185, 129, 0.14);
-  color: #34d399;
-}
-.tbl-delay {
-  background: rgba(245, 158, 11, 0.14);
-  color: #fbbf24;
-}
-.tbl-error {
-  background: rgba(239, 68, 68, 0.14);
-  color: #f87171;
-}
+.tbl-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.tbl-ok { background: rgba(16, 185, 129, 0.14); color: #34d399; }
+.tbl-delay { background: rgba(245, 158, 11, 0.14); color: #fbbf24; }
+.tbl-error { background: rgba(239, 68, 68, 0.14); color: #f87171; }
 
-/* ==================== 6. 三大功能卡片矩陣 ==================== */
-.modules-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
-}
+.modules-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 
 .cyber-card {
   position: relative;
@@ -1176,13 +1179,7 @@ onUnmounted(() => {
 .card-purple:hover { border-color: #c084fc; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 24px rgba(192, 132, 252, 0.24); }
 .card-emerald:hover { border-color: #34d399; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 24px rgba(52, 211, 153, 0.22); }
 
-.card-corner-tl, .card-corner-br {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  pointer-events: none;
-  transition: all 0.25s ease;
-}
+.card-corner-tl, .card-corner-br { position: absolute; width: 12px; height: 12px; pointer-events: none; transition: all 0.25s ease; }
 .card-corner-tl { top: 8px; left: 8px; border-top: 2px solid rgba(255, 255, 255, 0.25); border-left: 2px solid rgba(255, 255, 255, 0.25); }
 .card-corner-br { bottom: 8px; right: 8px; border-bottom: 2px solid rgba(255, 255, 255, 0.25); border-right: 2px solid rgba(255, 255, 255, 0.25); }
 .card-cyan:hover .card-corner-tl, .card-cyan:hover .card-corner-br { border-color: #38bdf8; }
@@ -1196,87 +1193,39 @@ onUnmounted(() => {
 .status-live { background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4); }
 .status-ready { background: rgba(16, 185, 129, 0.12); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
 
-.card-icon-hero {
-  width: 50px;
-  height: 50px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 26px;
-}
-
+.card-icon-hero { width: 50px; height: 50px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); display: flex; align-items: center; justify-content: center; font-size: 26px; }
 .card-title { margin: 0 0 6px 0; font-size: 18px; font-weight: 800; color: #f8fafc; letter-spacing: 0.4px; }
 .card-desc { margin: 0; font-size: 13px; line-height: 1.55; color: #94a3b8; }
 
 .card-metrics-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.metric-pill {
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 8px;
-  padding: 7px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
+.metric-pill { background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px; padding: 7px 10px; display: flex; flex-direction: column; gap: 2px; }
 .m-label { font-size: 10px; color: #64748b; font-weight: 600; }
 .m-val { font-size: 13px; font-weight: 800; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #e2e8f0; }
 
-.card-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 13px;
-  font-weight: 700;
-  color: #cbd5e1;
-}
+.card-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 13px; font-weight: 700; color: #cbd5e1; }
 .card-cyan:hover .card-footer { color: #38bdf8; }
 .card-purple:hover .card-footer { color: #c084fc; }
 .card-emerald:hover .card-footer { color: #34d399; }
 .enter-arrow { transition: transform 0.2s ease; }
 .cyber-card:hover .enter-arrow { transform: translateX(4px); }
 
-/* ==================== 7. 底部列與動畫 ==================== */
-.portal-footer {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  font-size: 11px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: #64748b;
-  padding-top: 2px;
-}
+.portal-footer { display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #64748b; padding-top: 2px; }
 
 @keyframes pulse-blink {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.4; transform: scale(0.85); }
 }
 
-/* ==================== 8. 手機與平板 RWD ==================== */
 @media screen and (max-width: 960px) {
   .lobby-kpi-grid,
   .data-status-layout,
   .modules-grid {
     grid-template-columns: 1fr;
   }
-  .tables-header-row {
-    display: none;
-  }
-  .table-status-row {
-    grid-template-columns: 1fr auto;
-    gap: 4px;
-  }
-  .tbl-time-cell {
-    font-size: 11px;
-  }
-  .portal-cyber-wrapper {
-    align-items: flex-start;
-  }
+  .tables-header-row { display: none; }
+  .table-status-row { grid-template-columns: 1fr auto; gap: 4px; }
+  .tbl-time-cell { font-size: 11px; }
+  .portal-cyber-wrapper { align-items: flex-start; }
   .system-title { font-size: 17px; }
   .kpi-number { font-size: 26px; }
 }

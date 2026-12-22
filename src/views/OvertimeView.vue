@@ -23,12 +23,10 @@
         </div>
 
         <div class="topbar-right">
-          <!-- 權限層級徽章 -->
           <span class="role-badge" :class="`role-${userRole.toLowerCase()}`">
             {{ roleLabel }}
           </span>
 
-          <!-- 連線狀態徽章 -->
           <span class="status-badge" :class="`badge-${dataSourceMode}`">
             <span class="status-dot"></span>
             <template v-if="isLoading">同步資料中...</template>
@@ -38,35 +36,33 @@
             <template v-else>等待載入</template>
           </span>
 
-          <select
-            v-if="availableMonths.length > 0"
-            v-model="selectedMonth"
-            class="cyber-select"
-            :disabled="isLoading"
-          >
-            <option
-              v-for="m in availableMonths"
-              :key="m"
-              :value="m"
+          <div class="topbar-controls">
+            <select
+              v-if="availableMonths.length > 0"
+              v-model="selectedMonth"
+              class="cyber-select"
+              :disabled="isLoading"
             >
-              {{ formatMonthLabel(m) }}
-            </option>
-          </select>
+              <option v-for="m in availableMonths" :key="m" :value="m">
+                {{ formatMonthLabel(m) }}
+              </option>
+            </select>
 
-          <button
-            type="button"
-            class="btn-refresh"
-            :disabled="isLoading"
-            @click="loadOvertimeData(true)"
-            title="強制重新從 GAS 撈取最新資料"
-          >
-            <span :class="{ 'spin-icon': isLoading }">🔄</span>
-            {{ isLoading ? '更新中' : '更新' }}
-          </button>
+            <button
+              type="button"
+              class="btn-refresh"
+              :disabled="isLoading"
+              @click="loadOvertimeData(true)"
+              title="強制重新從 GAS 撈取最新資料"
+            >
+              <span :class="{ 'spin-icon': isLoading }">🔄</span>
+              {{ isLoading ? '更新中' : '更新' }}
+            </button>
+          </div>
         </div>
       </header>
 
-      <!-- 連線異常提示畫面（完全無假資料） -->
+      <!-- 連線異常提示畫面 -->
       <section v-if="dataSourceMode === 'error' && !hasAnyData" class="error-state-card">
         <div class="error-icon">📡</div>
         <h3>無法取得加班資料</h3>
@@ -78,7 +74,7 @@
 
       <!-- 主儀表板內容 -->
       <template v-else>
-        <!-- 互動篩選狀態列（有任何圖表被點選時顯示） -->
+        <!-- 互動篩選狀態列 -->
         <section v-if="hasActiveFilters && !showSkeleton" class="active-filter-bar">
           <div class="af-left">
             <span class="af-label">🎯 聯動篩選中：</span>
@@ -116,7 +112,7 @@
           </button>
         </section>
 
-        <!-- 2. 頂部 3 張關鍵 KPI 指標卡（均分 3 欄） -->
+        <!-- 2. 頂部 3 張關鍵 KPI 指標卡（桌面與手機皆平行 3 欄） -->
         <section class="kpi-grid">
           <template v-if="showSkeleton">
             <div v-for="n in 3" :key="`sk-kpi-${n}`" class="kpi-card skeleton-card">
@@ -129,10 +125,9 @@
           <template v-else>
             <div class="kpi-card border-purple">
               <div class="kpi-head">
-                <span class="kpi-label">
-                  {{ selectedProjectFilter !== 'ALL'
-                    ? (selectedProjectFilter === 'P' ? '本月專案 (P) 加班時數' : '本月例行 (R) 加班時數')
-                    : (hasActiveFilters ? '篩選區間加班時數' : '本月累計加班時數') }}
+                <span class="kpi-label" :title="totalKpiLabel">
+                  <span class="desktop-label">{{ totalKpiLabel }}</span>
+                  <span class="mobile-label">{{ mobileTotalKpiLabel }}</span>
                 </span>
                 <span class="kpi-tag">TOTAL HRS</span>
               </div>
@@ -144,38 +139,46 @@
                     {{ displayStats.momDiff >= 0 ? '▲' : '▼' }} {{ Math.abs(displayStats.momDiff) }}%
                   </span>
                 </template>
-                <template v-else>共 {{ filteredRecords.length }} 筆符合條件明細</template>
+                <template v-else>共 {{ filteredRecords.length }} 筆</template>
               </div>
             </div>
 
             <div class="kpi-card border-cyan">
               <div class="kpi-head">
-                <span class="kpi-label">本月加班人數</span>
+                <span class="kpi-label">
+                  <span class="desktop-label">本月加班人數</span>
+                  <span class="mobile-label">加班人數</span>
+                </span>
                 <span class="kpi-tag">HEADCOUNT</span>
               </div>
               <div class="kpi-val text-cyan">
                 {{ displayStats.headcount }}
                 <small>人</small>
               </div>
-              <div class="kpi-sub">
-              </div>
+              <div class="kpi-sub"></div>
             </div>
 
             <div class="kpi-card border-emerald">
               <div class="kpi-head">
-                <span class="kpi-label">平均每人加班時數</span>
+                <span class="kpi-label">
+                  <span class="desktop-label">平均每人加班時數</span>
+                  <span class="mobile-label">人均時數</span>
+                </span>
                 <span class="kpi-tag">AVG / PERSON</span>
               </div>
               <div class="kpi-val text-emerald">
                 {{ displayStats.avgHours }}
                 <small>hr</small>
               </div>
-              <div class="kpi-sub">月度參考上限 46.0 hr</div>
+              <div class="kpi-sub">
+                <span class="desktop-label">月度參考上限 46.0 hr</span>
+                <span class="mobile-label">上限 46 hr</span>
+              </div>
             </div>
           </template>
         </section>
 
-        <!-- 3. 圖表分析區：左趨勢長條圖 + 右各單位佔比 -->
+        <!-- 3. 圖表分析區 -->
         <section class="charts-grid">
           <!-- 左側：近 6 個月加班時數趨勢 -->
           <div class="panel-card">
@@ -210,7 +213,6 @@
                 </div>
               </div>
 
-              <!-- 近 6 個月趨勢統計摘要列（固定於卡片底部） -->
               <div class="trend-summary-row">
                 <div class="ts-item">
                   <span class="ts-label">6 個月累計</span>
@@ -236,6 +238,7 @@
           <div class="panel-card">
             <div class="panel-header">
               <h2 class="panel-title">🏢 各單位加班時數佔比</h2>
+              <span class="panel-meta">{{ isAdmin ? '點擊單位聯動篩選' : '整體分佈' }}</span>
             </div>
 
             <div v-if="showSkeleton" class="dept-list">
@@ -275,9 +278,16 @@
               </div>
               <div v-else class="empty-tip">尚無單位統計資料</div>
 
-              <!-- 專案類 (P) vs 例行 (R) 整體聯動切換列 -->
               <div class="project-split-bar">
                 <span class="ps-label">專案類篩選：</span>
+                <button
+                  type="button"
+                  class="ps-chip"
+                  :class="{ active: selectedProjectFilter === 'ALL' }"
+                  @click="selectedProjectFilter = 'ALL'"
+                >
+                  全部
+                </button>
                 <button
                   type="button"
                   class="ps-chip"
@@ -288,7 +298,7 @@
                 </button>
                 <button
                   type="button"
-                  class="ps-chip chip-r"
+                  class="ps-chip"
                   :class="{ active: selectedProjectFilter === 'R' }"
                   @click="toggleProjectFilter('R')"
                 >
@@ -359,12 +369,46 @@
             </div>
           </div>
 
-          <!-- 右側：近期加班申報明細表 -->
+          <!-- 右側：近期加班申報明細（桌面表格 / 手機卡片） -->
           <div class="panel-card">
             <div class="panel-header">
               <h2 class="panel-title">📋 {{ isUser ? '我的近期加班明細' : '近期加班申報明細' }}</h2>
               <div class="header-select-group">
                 <span class="count-badge mono-font">{{ filteredRecords.length }} 筆</span>
+
+                <div v-if="totalPages > 1" class="pagination-mini desktop-pagination">
+                  <button
+                    type="button"
+                    class="page-btn"
+                    :disabled="currentPage <= 1"
+                    @click="currentPage--"
+                    title="上一頁"
+                  >
+                    ‹
+                  </button>
+                  <template v-for="(item, idx) in paginationItems" :key="`pg-d-${idx}`">
+                    <span v-if="item === '...'" class="page-ellipsis">…</span>
+                    <button
+                      v-else
+                      type="button"
+                      class="page-btn"
+                      :class="{ active: currentPage === item }"
+                      @click="currentPage = item"
+                    >
+                      {{ item }}
+                    </button>
+                  </template>
+                  <button
+                    type="button"
+                    class="page-btn"
+                    :disabled="currentPage >= totalPages"
+                    @click="currentPage++"
+                    title="下一頁"
+                  >
+                    ›
+                  </button>
+                </div>
+
                 <select
                   v-if="isAdmin"
                   v-model="selectedDeptFilter"
@@ -379,50 +423,114 @@
               </div>
             </div>
 
+            <!-- 手機版分頁列（獨立一行，不擠壓標題） -->
+            <div v-if="!showSkeleton && totalPages > 1" class="pagination-mini mobile-pagination">
+              <button
+                type="button"
+                class="page-btn"
+                :disabled="currentPage <= 1"
+                @click="currentPage--"
+              >
+                ‹
+              </button>
+              <template v-for="(item, idx) in paginationItems" :key="`pg-m-${idx}`">
+                <span v-if="item === '...'" class="page-ellipsis">…</span>
+                <button
+                  v-else
+                  type="button"
+                  class="page-btn"
+                  :class="{ active: currentPage === item }"
+                  @click="currentPage = item"
+                >
+                  {{ item }}
+                </button>
+              </template>
+              <button
+                type="button"
+                class="page-btn"
+                :disabled="currentPage >= totalPages"
+                @click="currentPage++"
+              >
+                ›
+              </button>
+            </div>
+
             <div v-if="showSkeleton" class="sk-table-wrap">
               <div v-for="n in 5" :key="`sk-tr-${n}`" class="sk-line sk-h-md sk-w-100"></div>
             </div>
 
-            <div v-else class="table-wrap">
-              <table class="cyber-table">
-                <thead>
-                  <tr>
-                    <th>日期</th>
-                    <th>人員</th>
-                    <th>單位</th>
-                    <th>類別</th>
-                    <th>專案</th>
-                    <th>時數</th>
-                    <th>事項 / 內容</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="rec in filteredRecords" :key="rec.id">
-                    <td class="mono-font text-muted">{{ rec.date }}</td>
-                    <td class="font-bold">{{ rec.name }}</td>
-                    <td>{{ rec.dept }}</td>
-                    <td>
-                      <span
-                        class="status-pill"
-                        :class="(rec.type || '').includes('補休') ? 'pill-ok' : 'pill-warn'"
-                      >
-                        {{ rec.type || '-' }}
-                      </span>
-                    </td>
-                    <td class="mono-font">
-                      <span class="proj-tag" :class="rec.projectType === 'P' ? 'tag-p' : 'tag-r'">
-                        {{ rec.projectType || '-' }}
-                      </span>
-                    </td>
-                    <td class="mono-font text-purple">{{ rec.hours }} hr</td>
-                    <td class="reason-cell" :title="rec.reason">{{ rec.reason }}</td>
-                  </tr>
-                  <tr v-if="filteredRecords.length === 0">
-                    <td colspan="7" class="empty-row">此篩選條件下尚無加班明細紀錄</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <template v-else>
+              <!-- 桌面/平板表格 -->
+              <div class="table-wrap desktop-only">
+                <table class="cyber-table">
+                  <thead>
+                    <tr>
+                      <th>日期</th>
+                      <th>人員</th>
+                      <th>單位</th>
+                      <th>類別</th>
+                      <th>專案</th>
+                      <th>時數</th>
+                      <th>事項 / 內容</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="rec in pagedRecords" :key="rec.id">
+                      <td class="mono-font text-muted">{{ rec.date }}</td>
+                      <td class="font-bold">{{ rec.name }}</td>
+                      <td>{{ rec.dept }}</td>
+                      <td>
+                        <span
+                          class="status-pill"
+                          :class="(rec.type || '').includes('補休') ? 'pill-ok' : 'pill-warn'"
+                        >
+                          {{ rec.type || '-' }}
+                        </span>
+                      </td>
+                      <td class="mono-font">
+                        <span class="proj-tag" :class="rec.projectType === 'P' ? 'tag-p' : 'tag-r'">
+                          {{ rec.projectType || '-' }}
+                        </span>
+                      </td>
+                      <td class="mono-font text-purple">{{ rec.hours }} hr</td>
+                      <td class="reason-cell" :title="rec.reason">{{ rec.reason }}</td>
+                    </tr>
+                    <tr v-if="pagedRecords.length === 0">
+                      <td colspan="7" class="empty-row">此篩選條件下尚無加班明細紀錄</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- 手機版卡片清單 -->
+              <div class="mobile-record-list mobile-only">
+                <div v-for="rec in pagedRecords" :key="`m-${rec.id}`" class="m-rec-card">
+                  <div class="m-rec-top">
+                    <div class="m-rec-meta">
+                      <span class="mono-font text-muted">{{ rec.date }}</span>
+                      <span class="font-bold">{{ rec.name }}</span>
+                      <span class="m-rec-dept">{{ rec.dept }}</span>
+                    </div>
+                    <span class="mono-font text-purple m-rec-hours">{{ rec.hours }} hr</span>
+                  </div>
+                  <div class="m-rec-tags">
+                    <span
+                      class="status-pill"
+                      :class="(rec.type || '').includes('補休') ? 'pill-ok' : 'pill-warn'"
+                    >
+                      {{ rec.type || '-' }}
+                    </span>
+                    <span class="proj-tag" :class="rec.projectType === 'P' ? 'tag-p' : 'tag-r'">
+                      {{ rec.projectType === 'P' ? '專案 P' : (rec.projectType === 'R' ? '例行 R' : (rec.projectType || '-')) }}
+                    </span>
+                  </div>
+                  <div class="m-rec-reason">{{ rec.reason }}</div>
+                </div>
+                <div v-if="pagedRecords.length === 0" class="empty-tip">
+                  此篩選條件下尚無加班明細紀錄
+                </div>
+              </div>
+            </template>
           </div>
         </section>
       </template>
@@ -443,7 +551,6 @@ const props = defineProps({
 
 defineEmits(['back-to-portal']);
 
-// ==================== 權限角色判斷 ====================
 const userRole = computed(() => String(props.operator?.role || 'USER').trim().toUpperCase());
 const userEmpId = computed(() => String(props.operator?.employeeId || '').trim().toUpperCase());
 const userName = computed(() => String(props.operator?.name || '').trim());
@@ -459,7 +566,6 @@ const roleLabel = computed(() => {
   return `👤 一般同仁 · 僅個人`;
 });
 
-// ==================== 狀態管理（初始完全空白，無假資料） ====================
 const selectedMonth = ref('');
 const availableMonths = ref([]);
 
@@ -470,7 +576,7 @@ const selectedEmpName = ref('');
 
 const isLoading = ref(false);
 const hasAnyData = ref(false);
-const dataSourceMode = ref('idle'); // 'idle' | 'cache' | 'live' | 'error'
+const dataSourceMode = ref('idle');
 const errorMessage = ref('');
 
 const baseStats = ref({
@@ -487,7 +593,24 @@ const projectTypeSummary = ref([]);
 const employeeAlerts = ref([]);
 const recentRecords = ref([]);
 
+const PAGE_SIZE = 10;
+const currentPage = ref(1);
+
 const showSkeleton = computed(() => isLoading.value && !hasAnyData.value);
+
+const totalKpiLabel = computed(() => {
+  if (selectedProjectFilter.value !== 'ALL') {
+    return selectedProjectFilter.value === 'P' ? '本月專案 (P) 加班時數' : '本月例行 (R) 加班時數';
+  }
+  return hasActiveFilters.value ? '篩選區間加班時數' : '本月累計加班時數';
+});
+
+const mobileTotalKpiLabel = computed(() => {
+  if (selectedProjectFilter.value !== 'ALL') {
+    return selectedProjectFilter.value === 'P' ? '專案 (P)' : '例行 (R)';
+  }
+  return hasActiveFilters.value ? '篩選時數' : '累計時數';
+});
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -506,7 +629,6 @@ const departmentOptions = computed(() => {
 
 const maxTrendHours = computed(() => Math.max(...monthlyTrend.value.map(i => i.hours), 1));
 
-// 判斷資料列是否屬於當前登入的個人（優先比對工號，缺失或不一致時降級比對姓名）
 function isSelfRecord(row) {
   const rowEmpId = String(row?.empId || '').trim().toUpperCase();
   const rowName = String(row?.name || '').trim();
@@ -515,7 +637,6 @@ function isSelfRecord(row) {
   return false;
 }
 
-// 近 6 個月趨勢統計摘要（總計 / 月均 / 最高月）
 const trendSummary = computed(() => {
   if (!monthlyTrend.value.length) {
     return { total: 0, avg: 0, peakMonth: '-', peakHours: 0 };
@@ -523,28 +644,17 @@ const trendSummary = computed(() => {
   const total = round2(monthlyTrend.value.reduce((sum, i) => sum + (Number(i.hours) || 0), 0));
   const avg = round2(total / monthlyTrend.value.length);
   const peak = monthlyTrend.value.reduce((max, i) => (i.hours > max.hours ? i : max), monthlyTrend.value[0]);
-  return {
-    total,
-    avg,
-    peakMonth: peak.month,
-    peakHours: peak.hours
-  };
+  return { total, avg, peakMonth: peak.month, peakHours: peak.hours };
 });
 
-// 前端雙重保險：一般同仁強制只看自己，課長強制只看該課
 const scopedRecords = computed(() => {
   return recentRecords.value.filter(rec => {
-    if (isUser.value) {
-      return isSelfRecord(rec);
-    }
-    if (isSection.value && userDept.value) {
-      return rec.dept === userDept.value;
-    }
+    if (isUser.value) return isSelfRecord(rec);
+    if (isSection.value && userDept.value) return rec.dept === userDept.value;
     return true;
   });
 });
 
-// 聯動過濾後的明細列表
 const filteredRecords = computed(() => {
   return scopedRecords.value.filter(rec => {
     if (isAdmin.value && selectedDeptFilter.value !== 'ALL' && rec.dept !== selectedDeptFilter.value) return false;
@@ -554,16 +664,33 @@ const filteredRecords = computed(() => {
   });
 });
 
-// 聯動過濾後的個人預警清單（一般同仁僅自己，主管/課長取 Top 5）
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredRecords.value.length / PAGE_SIZE)));
+
+const pagedRecords = computed(() => {
+  const safePage = Math.min(Math.max(1, currentPage.value), totalPages.value);
+  const start = (safePage - 1) * PAGE_SIZE;
+  return filteredRecords.value.slice(start, start + PAGE_SIZE);
+});
+
+const paginationItems = computed(() => {
+  const total = totalPages.value;
+  const cur = Math.min(Math.max(1, currentPage.value), total);
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages = new Set([1, total, cur - 1, cur, cur + 1].filter(p => p >= 1 && p <= total));
+  const sorted = Array.from(pages).sort((a, b) => a - b);
+  const result = [];
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) result.push('...');
+    result.push(sorted[i]);
+  }
+  return result;
+});
+
 const filteredEmployeeAlerts = computed(() => {
   return employeeAlerts.value
     .filter(emp => {
-      if (isUser.value) {
-        return isSelfRecord(emp);
-      }
-      if (isSection.value && userDept.value) {
-        return emp.dept === userDept.value;
-      }
+      if (isUser.value) return isSelfRecord(emp);
+      if (isSection.value && userDept.value) return emp.dept === userDept.value;
       if (isAdmin.value && selectedDeptFilter.value !== 'ALL' && emp.dept !== selectedDeptFilter.value) return false;
       return true;
     })
@@ -572,7 +699,6 @@ const filteredEmployeeAlerts = computed(() => {
     .slice(0, 5);
 });
 
-// 專案 (P) vs 例行 (R) 時數統計：直接讀取後端回傳的整體統計
 const projectStats = computed(() => {
   const pItem = projectTypeSummary.value.find(i => i.code === 'P');
   const rItem = projectTypeSummary.value.find(i => i.code === 'R');
@@ -582,10 +708,8 @@ const projectStats = computed(() => {
   };
 });
 
-// 3 張 KPI 卡統計：只做整體篩選（含 P/R）時直接用後端 baseStats，不退回個人明細重算
 const displayStats = computed(() => {
   const isOnlyGlobalFilter = isUser.value || !selectedEmpFilter.value;
-
   if (isOnlyGlobalFilter) {
     return {
       totalHours: baseStats.value.totalHours ?? 0,
@@ -594,7 +718,6 @@ const displayStats = computed(() => {
       momDiff: baseStats.value.momDiff ?? 0
     };
   }
-
   const list = filteredRecords.value;
   const total = round2(list.reduce((sum, r) => sum + (Number(r.hours) || 0), 0));
   const peopleCount = new Set(list.map(r => r.empId || r.name)).size;
@@ -606,7 +729,6 @@ const displayStats = computed(() => {
   };
 });
 
-// 互動切換函式
 function toggleDeptFilter(deptName) {
   if (!isAdmin.value) return;
   selectedDeptFilter.value = selectedDeptFilter.value === deptName ? 'ALL' : deptName;
@@ -654,7 +776,6 @@ function formatMonthLabel(ym) {
   return `${y} 年 ${m} 月`;
 }
 
-// 套用 GAS 回傳資料
 function applyDashboardPayload(data) {
   if (!data) return;
   if (Array.isArray(data.availableMonths) && data.availableMonths.length > 0) {
@@ -678,7 +799,7 @@ async function loadOvertimeData(forceRefresh = false) {
   try {
     const data = await fetchOvertimeDashboard({
       month: selectedMonth.value,
-      department: isSection.value ? userDept.value : 'ALL',
+      department: 'ALL',
       projectType: selectedProjectFilter.value,
       viewerEmpId: userEmpId.value,
       viewerDept: userDept.value,
@@ -693,15 +814,16 @@ async function loadOvertimeData(forceRefresh = false) {
     dataSourceMode.value = 'live';
   } catch (err) {
     errorMessage.value = err?.message || '無法連線至 GAS 伺服器';
-    if (!hasAnyData.value) {
-      dataSourceMode.value = 'error';
-    }
+    if (!hasAnyData.value) dataSourceMode.value = 'error';
   } finally {
     isLoading.value = false;
   }
 }
 
-// 監聽專案類篩選 (P/R) 變化，重新向後端取得整體數據
+watch([selectedDeptFilter, selectedProjectFilter, selectedEmpFilter, selectedMonth], () => {
+  currentPage.value = 1;
+});
+
 watch(selectedProjectFilter, () => {
   loadOvertimeData(false);
 });
@@ -719,7 +841,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* ==================== 底圖與容器 ==================== */
 .ot-cyber-wrapper {
   position: relative;
   min-height: 100vh;
@@ -766,7 +887,6 @@ onMounted(() => {
   gap: 14px;
 }
 
-/* ==================== 頂部導覽列 ==================== */
 .ot-topbar {
   display: flex;
   justify-content: space-between;
@@ -791,7 +911,7 @@ onMounted(() => {
   padding: 8px 14px;
   border-radius: 9px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  white-space: nowrap;
 }
 .btn-back-portal:hover { background: #38bdf8; color: #0f172a; }
 
@@ -805,27 +925,14 @@ onMounted(() => {
 }
 
 .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.topbar-controls { display: flex; align-items: center; gap: 8px; }
 
-/* 權限徽章 */
-.role-badge {
-  font-size: 11px;
-  font-weight: 800;
-  padding: 5px 10px;
-  border-radius: 6px;
-}
+.role-badge { font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 6px; white-space: nowrap; }
 .role-admin { color: #fde68a; background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); }
 .role-section { color: #bae6fd; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.45); }
 .role-user { color: #e2e8f0; background: rgba(148, 163, 184, 0.16); border: 1px solid rgba(148, 163, 184, 0.4); }
 
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 5px 10px;
-  border-radius: 6px;
-}
+.status-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 6px; white-space: nowrap; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .badge-idle { color: #94a3b8; background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.35); }
 .badge-cache { color: #fbbf24; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4); }
@@ -843,7 +950,6 @@ onMounted(() => {
   outline: none;
   cursor: pointer;
 }
-.cyber-select:focus { border-color: #c084fc; }
 .select-sm { padding: 4px 10px; font-size: 11.5px; }
 
 .dept-lock-pill {
@@ -868,14 +974,12 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  transition: all 0.2s ease;
+  white-space: nowrap;
 }
 .btn-refresh:hover:not(:disabled) { background: #c084fc; color: #0f172a; }
-.btn-refresh:disabled { opacity: 0.6; cursor: not-allowed; }
 .spin-icon { display: inline-block; animation: spin 1s linear infinite; }
 @keyframes spin { 100% { transform: rotate(360deg); } }
 
-/* ==================== 錯誤狀態卡 ==================== */
 .error-state-card {
   background: rgba(15, 23, 42, 0.92);
   border: 1px solid rgba(239, 68, 68, 0.45);
@@ -896,15 +1000,12 @@ onMounted(() => {
   border-radius: 9px;
   cursor: pointer;
 }
-.btn-retry:hover { background: #38bdf8; color: #0f172a; }
 
-/* ==================== 骨架屏 (Skeleton Shimmer) ==================== */
 @keyframes shimmer {
   0% { background-position: -400px 0; }
   100% { background-position: 400px 0; }
 }
-.sk-line,
-.sk-bar {
+.sk-line, .sk-bar {
   border-radius: 6px;
   background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.04) 75%);
   background-size: 800px 100%;
@@ -921,29 +1022,12 @@ onMounted(() => {
 .sk-w-60 { width: 60%; }
 .sk-w-70 { width: 70%; }
 .sk-w-100 { width: 100%; }
-
-.sk-bars-wrap {
-  height: 225px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 12px 10px 6px;
-}
+.sk-bars-wrap { height: 225px; display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; padding: 12px 10px 6px; }
 .sk-bar { flex: 1; max-width: 48px; border-radius: 8px 8px 0 0; }
 .sk-dept-row { display: flex; flex-direction: column; gap: 6px; }
-.sk-emp-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 12px;
-  border-radius: 10px;
-  background: rgba(7, 13, 25, 0.5);
-}
+.sk-emp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 12px; border-radius: 10px; background: rgba(7, 13, 25, 0.5); }
 .sk-table-wrap { display: flex; flex-direction: column; gap: 10px; padding: 6px 0; }
 
-/* ==================== 聯動篩選標籤列 ==================== */
 .active-filter-bar {
   display: flex;
   justify-content: space-between;
@@ -957,60 +1041,33 @@ onMounted(() => {
 }
 .af-left { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .af-label { font-size: 12px; font-weight: 700; color: #94a3b8; }
-
-.filter-chip {
-  font-size: 11.5px;
-  font-weight: 700;
-  padding: 3px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-  border: 1px solid transparent;
-}
+.filter-chip { font-size: 11.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; cursor: pointer; border: 1px solid transparent; }
 .chip-purple { background: rgba(192, 132, 252, 0.2); border-color: #c084fc; color: #e9d5ff; }
 .chip-cyan { background: rgba(56, 189, 248, 0.2); border-color: #38bdf8; color: #bae6fd; }
 .chip-amber { background: rgba(251, 191, 36, 0.2); border-color: #fbbf24; color: #fde68a; }
+.btn-clear-all { background: transparent; border: 1px solid rgba(248, 113, 113, 0.5); color: #fca5a5; font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
 
-.btn-clear-all {
-  background: transparent;
-  border: 1px solid rgba(248, 113, 113, 0.5);
-  color: #fca5a5;
-  font-size: 11.5px;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.btn-clear-all:hover { background: rgba(239, 68, 68, 0.2); color: #fff; }
-
-/* ==================== KPI 卡片 (3 欄均分) ==================== */
 .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.kpi-card {
-  background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(9, 15, 28, 0.96));
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 16px 18px;
-}
+.kpi-card { background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(9, 15, 28, 0.96)); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 16px 18px; min-width: 0; }
 .border-purple { border-top: 3px solid #c084fc; }
 .border-cyan { border-top: 3px solid #38bdf8; }
 .border-emerald { border-top: 3px solid #34d399; }
-
-.kpi-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.kpi-label { font-size: 12.5px; font-weight: 700; color: #94a3b8; }
-.kpi-tag { font-size: 9px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #64748b; }
+.kpi-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 4px; }
+.kpi-label { font-size: 12.5px; font-weight: 700; color: #94a3b8; min-width: 0; }
+.mobile-label { display: none; }
+.kpi-tag { font-size: 9px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #64748b; white-space: nowrap; }
 .kpi-val { font-size: 32px; font-weight: 900; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.1; }
 .kpi-val small { font-size: 14px; font-weight: 600; opacity: 0.8; }
-
 .text-purple { color: #c084fc; }
 .text-cyan { color: #38bdf8; }
 .text-emerald { color: #34d399; }
 .text-muted { color: #94a3b8; }
 .font-bold { font-weight: 700; }
 .mono-font { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.kpi-sub { margin-top: 8px; font-size: 11.5px; color: #64748b; }
+.kpi-sub { margin-top: 8px; font-size: 11.5px; color: #64748b; min-height: 16px; }
 .trend-up { color: #f87171; font-weight: 800; }
 .trend-down { color: #34d399; font-weight: 800; }
 
-/* ==================== 圖表區與可點擊狀態 ==================== */
 .charts-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
 .details-grid { display: grid; grid-template-columns: 1fr 1.55fr; gap: 16px; }
 
@@ -1024,16 +1081,35 @@ onMounted(() => {
   gap: 12px;
 }
 
-.panel-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.panel-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
 .panel-title { margin: 0; font-size: 15px; font-weight: 800; color: #f8fafc; }
 .panel-meta { font-size: 11px; color: #64748b; }
-.header-select-group { display: flex; align-items: center; gap: 8px; }
+.header-select-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .count-badge { font-size: 11px; color: #38bdf8; background: rgba(56, 189, 248, 0.14); padding: 3px 8px; border-radius: 6px; }
+
+.pagination-mini { display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.mobile-pagination { display: none; justify-content: center; }
+.page-btn {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(7, 13, 25, 0.85);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  cursor: pointer;
+}
+.page-btn:hover:not(:disabled) { border-color: #38bdf8; color: #38bdf8; }
+.page-btn.active { background: #38bdf8; border-color: #38bdf8; color: #0f172a; }
+.page-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.page-ellipsis { padding: 0 3px; font-size: 11px; color: #64748b; }
 
 .clickable { cursor: pointer; transition: all 0.2s ease; }
 .is-dimmed { opacity: 0.38; }
 
-/* 左側長條圖：自動填滿卡片高度、不再留白 */
 .bar-chart-area {
   flex: 1;
   min-height: 225px;
@@ -1044,88 +1120,27 @@ onMounted(() => {
   padding: 16px 8px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
-.bar-col {
-  flex: 1;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.bar-col:hover .bar-fill { filter: brightness(1.2); }
+.bar-col { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
 .bar-value { font-size: 11px; color: #94a3b8; font-weight: 700; }
 .bar-col.is-current .bar-value { color: #c084fc; }
-.bar-track {
-  width: 100%;
-  max-width: 48px;
-  height: 175px;
-  background: rgba(255, 255, 255, 0.04);
-  border-radius: 8px 8px 0 0;
-  display: flex;
-  align-items: flex-end;
-  overflow: hidden;
-}
-.bar-fill {
-  width: 100%;
-  background: linear-gradient(180deg, #38bdf8, #0369a1);
-  border-radius: 8px 8px 0 0;
-  transition: height 0.35s ease;
-}
-.bar-col.is-current .bar-fill {
-  background: linear-gradient(180deg, #c084fc, #7e22ce);
-  box-shadow: 0 0 16px rgba(192, 132, 252, 0.45);
-}
+.bar-track { width: 100%; max-width: 48px; height: 175px; background: rgba(255, 255, 255, 0.04); border-radius: 8px 8px 0 0; display: flex; align-items: flex-end; overflow: hidden; }
+.bar-fill { width: 100%; background: linear-gradient(180deg, #38bdf8, #0369a1); border-radius: 8px 8px 0 0; transition: height 0.35s ease; }
+.bar-col.is-current .bar-fill { background: linear-gradient(180deg, #c084fc, #7e22ce); box-shadow: 0 0 16px rgba(192, 132, 252, 0.45); }
 .bar-label { font-size: 11.5px; color: #94a3b8; padding-bottom: 6px; }
 
-/* 近 6 個月趨勢底部摘要列 */
-.trend-summary-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-.ts-item {
-  background: rgba(7, 13, 25, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 10px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
+.trend-summary-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.ts-item { background: rgba(7, 13, 25, 0.65); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
 .ts-label { font-size: 11px; color: #64748b; font-weight: 700; }
 .ts-val { font-size: 16px; font-weight: 800; }
 .ts-val small { font-size: 11px; font-weight: 600; opacity: 0.85; }
 
-/* 右側單位清單：限制最大高度＋質感細捲軸 */
-.dept-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 290px;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-.dept-list::-webkit-scrollbar { width: 5px; }
-.dept-list::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.03); border-radius: 999px; }
-.dept-list::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.35); border-radius: 999px; }
-.dept-list::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.6); }
-
-.dept-row {
-  padding: 6px 8px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-}
+.dept-list { display: flex; flex-direction: column; gap: 6px; max-height: 290px; overflow-y: auto; padding-right: 4px; }
+.dept-row { padding: 7px 8px; border-radius: 8px; border: 1px solid transparent; }
 .dept-row.clickable:hover { background: rgba(255, 255, 255, 0.04); }
-.dept-row.is-selected {
-  background: rgba(192, 132, 252, 0.12);
-  border-color: rgba(192, 132, 252, 0.45);
-}
-.dept-row-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+.dept-row.is-selected { background: rgba(192, 132, 252, 0.12); border-color: rgba(192, 132, 252, 0.45); }
+.dept-row-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; gap: 8px; }
 .dept-name { font-weight: 700; color: #e2e8f0; }
-.dept-stats { font-size: 12px; color: #94a3b8; }
+.dept-stats { font-size: 12px; color: #94a3b8; white-space: nowrap; }
 .progress-track { height: 9px; background: rgba(255, 255, 255, 0.06); border-radius: 999px; overflow: hidden; }
 .progress-fill { height: 100%; border-radius: 999px; }
 .fill-purple { background: linear-gradient(90deg, #9333ea, #c084fc); }
@@ -1133,50 +1148,34 @@ onMounted(() => {
 .fill-emerald { background: linear-gradient(90deg, #059669, #34d399); }
 .fill-amber { background: linear-gradient(90deg, #d97706, #fbbf24); }
 
-/* 專案 P / 例行 R 切換條 */
-.project-split-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
+/* 專案類篩選：三顆按鈕未選取時完全一致，僅選取中亮起 */
+.project-split-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .ps-label { font-size: 11.5px; color: #64748b; font-weight: 700; }
 .ps-chip {
-  background: rgba(56, 189, 248, 0.12);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  color: #7dd3fc;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #94a3b8;
   font-size: 11.5px;
   font-weight: 700;
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
   cursor: pointer;
+  box-shadow: none;
+  transition: all 0.16s ease;
 }
-.ps-chip.chip-r {
-  background: rgba(148, 163, 184, 0.12);
-  border-color: rgba(148, 163, 184, 0.35);
-  color: #cbd5e1;
+.ps-chip:hover {
+  border-color: rgba(148, 163, 184, 0.55);
+  color: #e2e8f0;
 }
-.ps-chip.active { background: #38bdf8; color: #0f172a; }
+.ps-chip.active {
+  background: #38bdf8;
+  border-color: #38bdf8;
+  color: #0f172a;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+}
 
-/* ==================== 個人預警 ==================== */
 .alert-list { display: flex; flex-direction: column; gap: 8px; }
-.alert-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: rgba(7, 13, 25, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 10px;
-  padding: 9px 12px;
-}
-.alert-row.clickable:hover { border-color: rgba(56, 189, 248, 0.45); }
-.alert-row.is-selected {
-  background: rgba(251, 191, 36, 0.12);
-  border-color: rgba(251, 191, 36, 0.6);
-}
+.alert-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: rgba(7, 13, 25, 0.72); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 10px; padding: 10px 12px; }
 .emp-info { min-width: 100px; }
 .emp-name { font-size: 13px; font-weight: 800; color: #f8fafc; }
 .emp-id { font-size: 10.5px; color: #64748b; margin-left: 4px; }
@@ -1194,39 +1193,87 @@ onMounted(() => {
 .pill-warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
 .pill-ok { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
 
-/* ==================== 明細表格 ==================== */
 .table-wrap { overflow-x: auto; }
 .cyber-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.cyber-table th {
-  text-align: left;
-  font-size: 11px;
-  font-weight: 700;
-  color: #64748b;
-  padding: 8px 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  white-space: nowrap;
-}
-.cyber-table td {
-  padding: 9px 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  color: #e2e8f0;
-  white-space: nowrap;
-}
+.cyber-table th { text-align: left; font-size: 11px; font-weight: 700; color: #64748b; padding: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); white-space: nowrap; }
+.cyber-table td { padding: 9px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); color: #e2e8f0; white-space: nowrap; }
 .proj-tag { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 4px; }
 .tag-p { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
 .tag-r { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
 .reason-cell { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 .empty-row, .empty-tip { text-align: center; color: #64748b; padding: 18px 8px !important; font-size: 12.5px; }
 
-/* ==================== RWD 手機與平板 ==================== */
+.mobile-record-list { display: flex; flex-direction: column; gap: 8px; }
+.mobile-only { display: none; }
+.m-rec-card {
+  background: rgba(7, 13, 25, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.m-rec-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.m-rec-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12.5px; }
+.m-rec-dept { font-size: 11px; color: #94a3b8; }
+.m-rec-hours { font-size: 13px; font-weight: 800; white-space: nowrap; }
+.m-rec-tags { display: flex; align-items: center; gap: 6px; }
+.m-rec-reason { font-size: 12px; color: #cbd5e1; line-height: 1.45; word-break: break-word; }
+
 @media screen and (max-width: 1024px) {
   .charts-grid, .details-grid { grid-template-columns: 1fr; }
 }
-@media screen and (max-width: 768px) {
-  .kpi-grid { grid-template-columns: 1fr; }
+
+@media screen and (max-width: 640px) {
+  .ot-cyber-wrapper { padding: 12px 10px 28px; }
+  .ot-topbar { padding: 12px 14px; gap: 10px; }
+  .page-title { font-size: 16.5px; }
+  .topbar-right { width: 100%; justify-content: space-between; }
+  .topbar-controls { flex: 1; justify-content: flex-end; }
+  .cyber-select { flex: 1; min-width: 0; padding: 7px 8px; font-size: 12px; }
+
+  .kpi-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .kpi-card { padding: 10px 10px; border-radius: 12px; }
+  .kpi-head { margin-bottom: 5px; }
+  .kpi-label { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .desktop-label { display: none; }
+  .mobile-label { display: inline; }
+  .kpi-tag { display: none; }
+  .kpi-val { font-size: 20px; line-height: 1.15; white-space: nowrap; }
+  .kpi-val small { font-size: 11px; }
+  .kpi-sub { margin-top: 5px; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 14px; }
+
+  .panel-card { padding: 13px 14px; border-radius: 14px; }
+  .bar-chart-area { min-height: 185px; gap: 6px; padding: 12px 2px 0; }
+  .bar-track { height: 135px; max-width: 34px; }
+  .bar-value { font-size: 9.5px; }
+  .bar-label { font-size: 10.5px; }
+
+  .trend-summary-row { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .ts-item { padding: 8px 8px; }
+  .ts-val { font-size: 13px; }
+
+  .dept-list { max-height: 240px; }
+  .alert-row { flex-wrap: wrap; gap: 8px; }
+  .emp-meter { width: 100%; order: 3; }
+
+  .desktop-only, .desktop-pagination { display: none; }
+  .mobile-only, .mobile-pagination { display: flex; }
+  .page-btn { min-width: 30px; height: 30px; font-size: 12px; }
 }
-@media screen and (max-width: 600px) {
+
+@media screen and (max-width: 360px) {
+  .kpi-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 4px;
+  }
+  .kpi-card {
+    flex: 0 0 128px;
+    scroll-snap-align: start;
+  }
   .trend-summary-row { grid-template-columns: 1fr; }
-  .alert-row { flex-wrap: wrap; }
 }
 </style>

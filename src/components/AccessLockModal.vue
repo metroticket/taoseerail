@@ -6,9 +6,9 @@
         <!-- 頂部標題列 -->
         <div class="lock-header">
           <div class="lock-shield-icon">🔐</div>
-          <h2 class="lock-title">TYM 智慧營運系統</h2>
+          <h2 class="lock-title">票務中心儀錶板系統</h2>
           <p class="lock-subtitle">
-            {{ isRegisterMode ? '同仁首次存取權限申請' : '桃園捷運即時數據與中控平台 · 請驗證存取身分' }}
+            {{ isRegisterMode ? '同仁首次存取權限申請' : '票務中心即時數據平台 · 請驗證存取身份' }}
           </p>
         </div>
 
