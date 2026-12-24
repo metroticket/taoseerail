@@ -1,8 +1,8 @@
 <template>
   <!-- 1. 手機版抽屜開啟時的黑色遮罩 -->
-  <div 
-    class="mobile-panel-backdrop" 
-    v-if="!isCollapsed" 
+  <div
+    class="mobile-panel-backdrop"
+    v-if="!isCollapsed"
     @click="$emit('update:isCollapsed', true)"
   ></div>
 
@@ -18,17 +18,17 @@
       </div>
 
       <div class="header-actions">
-        <button 
-          type="button" 
+        <button
+          type="button"
           class="hud-tab-toggle-btn"
           @click="currentTab = (currentTab === 'overview' ? 'event' : 'overview')"
         >
           {{ currentTab === 'overview' ? '🎪 活動觀察' : '← 返回戰情' }}
         </button>
 
-        <button 
-          class="hud-close-collapse-btn" 
-          @click="$emit('update:isCollapsed', true)" 
+        <button
+          class="hud-close-collapse-btn"
+          @click="$emit('update:isCollapsed', true)"
           type="button"
         >
           ✕ 縮回
@@ -47,16 +47,16 @@
               <template v-if="syncStatus === 'syncing'">正在同步運量...</template>
               <template v-else>{{ statusText }}</template>
             </span>
-            <span 
-              v-if="syncFreshnessStatus === 'red' && flowSummary?.dataEndTime" 
+            <span
+              v-if="syncFreshnessStatus === 'red' && hasValidEndTime"
               class="msb-time-tag text-red-sub"
             >
               (停留在 {{ flowSummary.dataEndTime }})
             </span>
           </div>
         </div>
-        <button 
-          class="msb-refresh-btn" 
+        <button
+          class="msb-refresh-btn"
           :disabled="syncStatus === 'syncing'"
           @click="$emit('triggerRefresh')"
         >
@@ -186,27 +186,27 @@
       <div class="preset-scenario-row">
         <span class="preset-label">快捷載入:</span>
         <div class="preset-tags-container hide-scrollbar">
-          <button 
-            v-for="(preset, idx) in customPresets" 
-            :key="idx" 
-            type="button" 
-            class="preset-tag" 
+          <button
+            v-for="(preset, idx) in customPresets"
+            :key="idx"
+            type="button"
+            class="preset-tag"
             :title="`包含站點: ${preset.stations.join(', ')}`"
             @click="applyPreset(preset.stations)"
           >
             {{ preset.name }}
           </button>
 
-          <button 
-            type="button" 
-            class="preset-tag add-preset-btn" 
+          <button
+            type="button"
+            class="preset-tag add-preset-btn"
             @click="promptAddPreset"
           >
             ＋ 新增
           </button>
-          <button 
-            type="button" 
-            class="preset-tag reset" 
+          <button
+            type="button"
+            class="preset-tag reset"
             @click="selectedEventStations = []"
           >
             清空
@@ -288,7 +288,7 @@
           <div class="alm-item">差額 <strong :class="allLineAggregate.netStay >= 0 ? 'diff-positive' : 'diff-negative'">{{ allLineAggregate.netStay >= 0 ? '+' : '' }}{{ allLineAggregate.netStay.toLocaleString() }}</strong></div>
         </div>
       </div>
-      
+
       <div class="divider"></div>
 
       <!-- 車站選擇膠囊列 -->
@@ -313,11 +313,11 @@
       <!-- 已選車站數據明細列表 -->
       <div class="event-station-list-box">
         <div class="section-title">已選車站數據明細 ({{ selectedEventStations.length }} 站)</div>
-        
+
         <div v-if="eventStationDetails.length > 0" class="event-station-list custom-scroll">
-          <div 
-            v-for="st in eventStationDetails" 
-            :key="st.id" 
+          <div
+            v-for="st in eventStationDetails"
+            :key="st.id"
             class="event-station-row"
             @click="$emit('selectStation', st.id);$emit('update:isCollapsed', true)"
           >
@@ -356,11 +356,11 @@ const props = defineProps({
 });
 
 defineEmits([
-  'update:isCollapsed', 
-  'setSpeed', 
-  'syncRealTime', 
-  'resetOverview', 
-  'selectStation', 
+  'update:isCollapsed',
+  'setSpeed',
+  'syncRealTime',
+  'resetOverview',
+  'selectStation',
   'triggerRefresh'
 ]);
 
@@ -572,23 +572,56 @@ const formatCompactNumber = (num) => {
   return String(n);
 };
 
+function parseDataEndTime_(raw) {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  if (!s || s === '0' || s === '--' || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') {
+    return null;
+  }
+
+  const hmMatch = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (hmMatch) {
+    const now = new Date();
+    const d = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      Number(hmMatch[1]),
+      Number(hmMatch[2]),
+      Number(hmMatch[3] || 0)
+    );
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const normalized = s.replace(/\//g, '-').replace('T', ' ');
+  const m = normalized.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) {
+    const d = new Date(
+      Number(m[1]),
+      Number(m[2]) - 1,
+      Number(m[3]),
+      Number(m[4]),
+      Number(m[5]),
+      Number(m[6] || 0)
+    );
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const fallback = new Date(s.replace(/-/g, '/'));
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
+const hasValidEndTime = computed(() => parseDataEndTime_(props.flowSummary?.dataEndTime) !== null);
+
 const syncFreshnessStatus = computed(() => {
   if (props.syncStatus === 'error') return 'red';
-  const endTimeStr = props.flowSummary?.dataEndTime;
-  if (!endTimeStr) return 'green';
-
-  let targetDate;
-  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(endTimeStr.trim())) {
-    const todayStr = new Date().toISOString().split('T')[0];
-    targetDate = new Date(`${todayStr} ${endTimeStr.trim()}`);
-  } else {
-    targetDate = new Date(endTimeStr.replace(/-/g, '/'));
-  }
+  const targetDate = parseDataEndTime_(props.flowSummary?.dataEndTime);
+  if (!targetDate) return 'green';
 
   const now = new Date();
   const diffMinutes = Math.floor((now.getTime() - targetDate.getTime()) / (1000 * 60));
 
-  if (isNaN(diffMinutes) || diffMinutes > 60) return 'red';
+  if (diffMinutes > 60) return 'red';
   if (diffMinutes > 18) return 'yellow';
   return 'green';
 });
@@ -652,11 +685,9 @@ defineExpose({
 .hud-panel {
   position: fixed;
   left: 20px;
-  /* ⭐ 核心修正：使用 max() 與 safe-area-inset-top，平板網址列下壓時自動留出安全空間 */
   top: max(24px, calc(env(safe-area-inset-top, 0px) + 16px));
   width: 380px;
   max-width: 90vw;
-  /* 扣除頂部留白與底部空間，支援內部滾動 */
   max-height: calc(100vh - max(48px, calc(env(safe-area-inset-top, 0px) + 32px)) - env(safe-area-inset-bottom, 0px));
   background: rgba(11, 17, 32, 0.92);
   backdrop-filter: blur(12px);
@@ -740,7 +771,7 @@ defineExpose({
   border-radius: 6px;
   font-size: 11px;
   cursor: pointer;
-  display: none; /* 桌面預設不顯示縮回按鈕，依賴折疊切換 */
+  display: none;
 }
 
 .hud-body-content {

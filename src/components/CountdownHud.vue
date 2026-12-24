@@ -9,9 +9,9 @@
         <template v-if="syncStatus === 'syncing'">正在同步運量...</template>
         <template v-else>{{ statusText }}</template>
       </span>
-      <!-- 僅異常時呈現最後截至時間 -->
-      <span 
-        v-if="syncFreshnessStatus === 'red' && flowSummary?.dataEndTime" 
+      <!-- 僅在有合法時間且真的逾時（紅燈）時呈現最後截至時間 -->
+      <span
+        v-if="syncFreshnessStatus === 'red' && hasValidEndTime"
         class="status-time-tag text-red-sub"
       >
         (停留在 {{ flowSummary.dataEndTime }})
@@ -19,10 +19,10 @@
     </div>
 
     <!-- 立即更新按鈕 -->
-    <button 
+    <button
       type="button"
-      class="btn-refresh-clean" 
-      :disabled="syncStatus === 'syncing'" 
+      class="btn-refresh-clean"
+      :disabled="syncStatus === 'syncing'"
       @click="onRefreshClick"
     >
       {{ syncStatus === 'syncing' ? '同步中...' : '立即更新' }}
@@ -46,22 +46,54 @@ const onRefreshClick = () => {
   }
 };
 
-const syncFreshnessStatus = computed(() => {
-  if (props.syncStatus === 'error') return 'red';
-  const endTimeStr = props.flowSummary?.dataEndTime?.trim();
-  if (!endTimeStr) return 'green';
-
-  let targetDate;
-  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(endTimeStr)) {
-    const todayStr = new Date().toISOString().split('T')[0];
-    targetDate = new Date(`${todayStr} ${endTimeStr}`);
-  } else {
-    targetDate = new Date(endTimeStr.replace(/-/g, '/'));
+function parseDataEndTime_(raw) {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  if (!s || s === '0' || s === '--' || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') {
+    return null;
   }
 
-  const diffMinutes = Math.floor((Date.now() - targetDate.getTime()) / 60000);
+  const hmMatch = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (hmMatch) {
+    const now = new Date();
+    const d = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      Number(hmMatch[1]),
+      Number(hmMatch[2]),
+      Number(hmMatch[3] || 0)
+    );
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
 
-  if (isNaN(diffMinutes) || diffMinutes > 60) return 'red';
+  const normalized = s.replace(/\//g, '-').replace('T', ' ');
+  const m = normalized.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) {
+    const d = new Date(
+      Number(m[1]),
+      Number(m[2]) - 1,
+      Number(m[3]),
+      Number(m[4]),
+      Number(m[5]),
+      Number(m[6] || 0)
+    );
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const fallback = new Date(s.replace(/-/g, '/'));
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
+const hasValidEndTime = computed(() => parseDataEndTime_(props.flowSummary?.dataEndTime) !== null);
+
+const syncFreshnessStatus = computed(() => {
+  if (props.syncStatus === 'error') return 'red';
+  const targetDate = parseDataEndTime_(props.flowSummary?.dataEndTime);
+  if (!targetDate) return 'green';
+
+  const diffMinutes = Math.floor((Date.now() - targetDate.getTime()) / 60000);
+  if (diffMinutes > 60) return 'red';
   if (diffMinutes > 18) return 'yellow';
   return 'green';
 });
@@ -182,7 +214,6 @@ const statusText = computed(() => {
   cursor: not-allowed;
 }
 
-/* ⭐ 與全專案統一為 1024px，避免桌機/手機過渡空白 */
 @media (max-width: 1024px) {
   .desktop-only {
     display: none !important;
