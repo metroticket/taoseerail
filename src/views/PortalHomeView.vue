@@ -238,10 +238,10 @@
           </div>
         </article>
 
-        <article class="cyber-card card-emerald" @click="navigateTo('worklog')">
+          <article class="cyber-card card-emerald" @click="navigateTo('worklog')">
           <div class="card-top-row">
             <span class="module-code">03</span>
-            <span class="module-status status-ready">◆ 待建</span>
+            <span class="module-status status-ready">● 正常</span>
           </div>
           <div class="card-visual-row">
             <div class="card-icon-hero">📋</div>

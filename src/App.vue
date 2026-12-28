@@ -50,25 +50,12 @@
         </main>
       </div>
 
-      <!-- 模組 03：每日工作日誌表 (預留) -->
-      <div v-else-if="activeModule === 'worklog'" class="module-placeholder-page">
-        <header class="module-sub-topbar">
-          <button type="button" class="btn-back-portal" @click="switchModule('portal')">
-            ← 返回票務大廳
-          </button>
-          <span class="sub-module-badge badge-emerald">MOD // 03 每日工作日誌表</span>
-        </header>
-        <main class="placeholder-body">
-          <div class="placeholder-card">
-            <div class="ph-icon">📋</div>
-            <h2>待開發123456</h2>
-            <p>待開發123456</p>
-            <button type="button" class="btn-return-main" @click="switchModule('portal')">
-              返回功能選單大廳
-            </button>
-          </div>
-        </main>
-      </div>
+      <!-- 模組 03：每日工作日誌表 -->
+      <WorklogView
+        v-else-if="activeModule === 'worklog'"
+        :operator="currentUser || {}"
+        @back-to-portal="switchModule('portal')"
+      />
     </template>
   </div>
 </template>
@@ -79,6 +66,7 @@ import AccessLockModal from './components/AccessLockModal.vue';
 import PortalHomeView from './views/PortalHomeView.vue';
 import MetroFlowMapView from './views/MetroFlowMapView.vue';
 import OvertimeView from './views/OvertimeView.vue';
+import WorklogView from './views/WorklogView.vue';
 
 const isSystemAuthorized = ref(false);
 const currentUser = ref(null);
