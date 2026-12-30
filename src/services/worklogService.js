@@ -78,6 +78,36 @@ export async function createWorklogRecord({ operator = {}, record = {} }) {
 }
 
 /**
+ * 更新單次工作日誌（僅允許本人操作，由後端依 viewerEmpId 驗證）
+ */
+export async function updateWorklogRecord({ operator = {}, id, record = {} }) {
+  return postWorklogApi_({
+    action: 'updateWorklog',
+    id: String(id || '').trim(),
+    viewerEmpId: String(operator.employeeId || operator.empId || '').trim().toUpperCase(),
+    dept: String(record.department || record.dept || operator.department || operator.dept || '').trim(),
+    rocDate: String(record.rocDate || '').trim(),
+    category: String(record.category || 'R').trim().toUpperCase(),
+    projectName: String(record.projectName || '').trim(),
+    content: String(record.content || '').trim(),
+    hours: Number(record.hours) || 0,
+    status: String(record.status || '已完成').trim(),
+    remark: String(record.remark || '').trim()
+  });
+}
+
+/**
+ * 刪除單次工作日誌（僅允許本人操作，由後端依 viewerEmpId 驗證）
+ */
+export async function deleteWorklogRecord({ operator = {}, id }) {
+  return postWorklogApi_({
+    action: 'deleteWorklog',
+    id: String(id || '').trim(),
+    viewerEmpId: String(operator.employeeId || operator.empId || '').trim().toUpperCase()
+  });
+}
+
+/**
  * 修改例行工作：舊筆壓上 endDate（生效日前一天），新增一筆新版本
  */
 export async function updateRoutineWorklog({
